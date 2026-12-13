@@ -124,22 +124,20 @@ def _run(ctx: RunContext, ports: Ports, runner: Sandbox, provider: GeminiProvide
                 )
 
             checks_by_id = {check["id"]: check for check in frozen_plan.snapshot()["checks"]}
-            review_required = any(observed["status"] == "review_required" for observed in report["checks"])
-            if review_required:
-                ports.set_version_status(version.id, "review_required")
-                return _terminal(
-                    ports, "failed", round_number,
-                    "Zorunlu kontrol insan incelemesi bekliyor.", latest_version_id,
-                    code="REVIEW_REQUIRED", last_successful=last_successful_version_id,
-                )
-
             failed_mandatory = [
                 observed for observed in report["checks"]
-                if observed["status"] != "passed"
+                if observed["status"] not in ("passed", "review_required")
                 and checks_by_id.get(observed["id"], {}).get("mandatory", False)
             ]
             build_passed = result.build.get("status") == "passed"
             if build_passed and not failed_mandatory:
+                if any(observed["status"] == "review_required" for observed in report["checks"]):
+                    ports.set_version_status(version.id, "review_required")
+                    return _terminal(
+                        ports, "failed", round_number,
+                        "Görsel kontrol insan incelemesi bekliyor.", latest_version_id,
+                        code="REVIEW_REQUIRED", last_successful=last_successful_version_id,
+                    )
                 ports.set_version_status(version.id, "passed")
                 last_successful_version_id = version.id
                 return _terminal(
