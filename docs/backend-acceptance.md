@@ -261,3 +261,44 @@ takılacaktı. Sürüm oluşmadı. İptalden sonra runner container'ı,
 | `runner/browser.mjs:67-83` | `click`, `fill`, `select`, `visible` tek öğeye çözülür, ör. `.first()` ya da benzersizlik kontrolü | Strict locator kullanılıyor, çoklu eşleşme kontrolü her turda düşürüyor |
 | `backend/agents/prompts/__init__.py:76` | Test planı tek öğeyle eşleşen seçiciler üretir (ör. `data-testid`) ve kod bu kimlikleri koyar | `main`, `select`, `h1, h2, h3` gibi geniş seçiciler |
 | `backend/agents/provider.py` (timeout) | Büyük düzeltme turlarında kod üretimi provider sınırına sığar | Round 3 kod üretimi 300 s'yi aştı. `.env`'de `PROVIDER_TIMEOUT_SEC=600` ile tekrarlanacak |
+
+### Tur 4 — test planı kod üretimine verildi (`496e721`)
+
+13 Aralık 2026, `integration/day1` `1ed1202`. AI `496e721` iki şey ekledi:
+test planı benzersiz `data-testid` seçicileri istiyor ve dondurulmuş test
+planı kod üretimine veriliyor. Runner'daki `.first()` düzeltmesi bu sürümde
+yok. `.env`'de `PROVIDER_TIMEOUT_SEC=600`. Settings ve `engine_environment`
+600 / 1800 / 300 veriyor. Worker `.env` değişikliğinden sonra başlatıldı.
+`/health` `isolation_available: true`. `mode=real`,
+`model_id=gemini-3.8-flash`.
+
+| Senaryo | Proje | Run | Süre | Round | Sonuç |
+| --- | --- | --- | --- | --- | --- |
+| A4 | `1ce952f4-9d28-4188-8b35-59867070eceb` | `caeb0cc5-1325-42d6-87cd-230446b2825b` | 60 s | 0 | `failed SCHEMA_ERROR` (planning) |
+| B4 | — | — | — | — | koşulmadı |
+
+- **A4:** planlama aşamasında test planı doğrulamadan geçmedi: "Tester
+  action count requires a valid integer value." Sürüm, rapor ve önizleme
+  oluşmadı. Bu yüzden `data-testid`'nin planda kullanılıp kodda karşılanıp
+  karşılanmadığı bu turda gözlenemedi.
+- **Kök neden (AI):**
+  - `backend/agents/tester.py:25` `count` ve `columns` için alan listesini
+    yalnızca `("selector",)` olarak tanımlıyor.
+  - Bu yüzden `tester.py:29-46`'daki `ACTION_RESPONSE_SCHEMA` bu aksiyonlarda
+    `value` alanı içermiyor ve `additionalProperties: false`.
+  - Gemini şemaya uyunca `value` üretemiyor, ama `tester.py:143` tamsayı
+    `value` istiyor.
+  - `tester.py:37`'deki `"integer" if field == "value" and kind in ("count", "columns")`
+    dalı hiç çalışmıyor. Bu hata yalnız model `count` veya `columns`
+    planladığında ortaya çıkıyor, A3'te çıkmamıştı.
+- **B4:** koşulmadı. İstek "mobilde tek sütun" istiyor ve plan büyük olasılıkla
+  `columns` aksiyonu kullanacak, yani aynı hataya takılacak. B3 de aynı
+  gerekçeyle iptal edilmişti.
+
+#### AI motoru için bulgular (Kişi 3)
+
+| Dosya:satır | Beklenen | Gözlenen |
+| --- | --- | --- |
+| `backend/agents/tester.py:25` | `count` ve `columns` için alanlar `("selector", "value")`, şemada `value` tamsayı | Alanlar `("selector",)`. Şema `value`'yu dışlıyor, doğrulama (`:143`) `value` istiyor, plan `SCHEMA_ERROR` ile düşüyor |
+| `backend/agents/tests` | `count` ve `columns` için `ACTION_RESPONSE_SCHEMA` ile doğrulayıcının uyumunu sınayan bir test | Böyle bir test yok |
+| `runner/browser.mjs:67-83` | Tur 3'teki `.first()` ya da benzersizlik düzeltmesi | Henüz push'lanmadı |
