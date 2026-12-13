@@ -49,7 +49,8 @@ function App() {
         </span>
         <small>{mock ? t("Örnek veri", "Demo data") : "API"}</small>
         <button onClick={() => language(lang === "en" ? "tr" : "en")}>
-          TR / EN · {lang.toUpperCase()}
+          <span className={lang==="tr" ? "current-lang":"other-lang"}>TR</span>
+          <span className={lang==="en" ? "current-lang":"other-lang"}>EN</span>
         </button>
       </header>
       <div className="layout">
@@ -204,6 +205,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           refresh={status}
           reference={reference}
         />
+        {reference && !version && <img className="attachment" src={reference} alt={t("Seçilen referans","Selected reference")}/>}
         <select aria-label={t("Örnek istek", "Sample prompt")} value="" onChange={e=>edit(e.target.value)}>
           <option value="">{t("Örnek istek seç", "Choose a sample prompt")}</option>
           {[t("Görev ekleme, tamamlama ve filtreleme içeren iki sayfalı görev listesi yap.", "Build a two-page task list with creation, completion and filtering."),
@@ -264,7 +266,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           {t("Çalışma günlüğü", "Activity log")}
         </h3>
         <p>{status || t("İstek bekleniyor", "Waiting for a request")}</p>
-        <ol>
+        <ol className="timeline">
           {log.map((msg, i) => (
             <li key={i}>{msg}</li>
           ))}

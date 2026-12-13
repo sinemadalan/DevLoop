@@ -288,3 +288,24 @@ a {
 .comparison figure { margin: 12px 0; }
 .comparison img { width: 100%; max-height: 60vh; object-fit: contain; }
 @media(max-width:700px){.comparison{grid-template-columns:1fr}}
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #c6a7ff; outline-offset: 3px; }
+header button:has(.current-lang) { padding: 3px; gap: 2px; }
+header button .current-lang, header button .other-lang { display: inline-block; padding: 3px 7px; font-size: 12px; }
+header button .current-lang { color: #efe7ff; background: #49405f; border-radius: 4px; }
+.project.active { box-shadow: inset 3px 0 #b299da; }
+.toolbar { padding-bottom: 12px; border-bottom: 1px solid #42414a; }
+.toolbar nav button { min-height: 34px; }
+.toolbar select { margin-left: auto; }
+.timeline { list-style: none; margin-left: 5px; padding: 0; border-left: 1px solid #4e4959; }
+.timeline li { position: relative; margin: 0; padding: 0 0 15px 16px; }
+.timeline li::before { position: absolute; content: ""; left: -4px; top: 6px; width: 7px; height: 7px; border-radius: 50%; background: #b79dd9; }
+.center > select { align-self: flex-start; max-width: 100%; text-overflow: ellipsis; }
+@media(max-width:600px) {
+  header { padding: 0 12px; gap: 8px; }
+  .layout > aside:first-child { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .layout > aside:first-child .project { width:auto; margin:0; }
+  .center { padding:10px; }
+  .canvas { padding:12px; }
+  .toolbar nav { width:100%; }
+  .composer > input { min-width:100px; }
+}
