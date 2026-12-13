@@ -336,3 +336,17 @@ header button .current-lang { color: #efe7ff; background: #49405f; border-radius
 .device-picker { display:inline-flex; padding:3px; gap:2px; border:1px solid #47434e; border-radius:9px; background:#201f25; }
 .device-picker button { min-height:32px; padding:4px 10px; border:0; background:transparent; font-size:13px; color:#c0bac9; }
 .device-picker button[aria-pressed=true] { color:#f2eaff; background:#484052; }
+@media (prefers-reduced-motion: no-preference) {
+  button:not(:disabled) { transition: transform 110ms ease-out, background-color 130ms ease-out, color 130ms ease-out; }
+  button:not(:disabled):active { transform: translateY(1px) scale(.97); }
+  .favorite-action[aria-pressed=true] svg { animation: save-heart 280ms ease-out; }
+  .device-picker button[aria-pressed=true] svg { animation: device-select 160ms ease-out; }
+  .sending-icon { animation: sending-turn 800ms linear infinite; }
+}
+@keyframes save-heart {
+  0% { transform:scale(.85); }
+  48% { transform:scale(1.22); }
+  100% { transform:scale(1); }
+}
+@keyframes device-select { from { transform:translateY(2px); opacity:.6; } to { transform:translateY(0); opacity:1; } }
+@keyframes sending-turn { to { transform:rotate(1turn); } }
