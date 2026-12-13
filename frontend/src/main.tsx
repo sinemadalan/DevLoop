@@ -36,10 +36,26 @@ function App() {
   const [name, rename] = useState("");
   const [adding, add] = useState(false);
   const [error, fail] = useState<unknown>();
+  const [historyHost, setHistoryHost] = useState<HTMLDivElement | null>(null);
   useEffect(() => {
     document.documentElement.lang = lang;
     localStorage.setItem("devloop.lang", lang);
   }, [lang]);
+  useEffect(() => {
+    const closeMenus = (target: EventTarget | null) => {
+      document.querySelectorAll<HTMLDetailsElement>("details.project-menu[open]").forEach((menu) => {
+        if (!(target instanceof Node) || !menu.contains(target)) menu.removeAttribute("open");
+      });
+    };
+    const onPointer = (e: PointerEvent) => closeMenus(e.target);
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") closeMenus(null); };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
   useEffect(() => {
     api
       .listProjects()
@@ -78,6 +94,7 @@ function App() {
           </div>
           {adding && (
             <form
+              className="new-project-form"
               onSubmit={async (e) => {
                 e.preventDefault();
                 try {
@@ -98,8 +115,12 @@ function App() {
                 placeholder={t("Proje adı", "Project name")}
                 value={name}
                 onChange={(e) => rename(e.target.value)}
+                onKeyDown={(e) => { if (e.key === "Escape") { add(false); rename(""); } }}
               />
-              <button>{t("Oluştur", "Create")}</button>
+              <div className="new-project-actions">
+                <button type="submit">{t("Oluştur", "Create")}</button>
+                <button type="button" onClick={() => { add(false); rename(""); }}>{t("Vazgeç", "Cancel")}</button>
+              </div>
             </form>
           )}
           {projects.map((p) => (<div className="project-row" key={p.id}>
@@ -110,7 +131,15 @@ function App() {
               {p.id === selected ? <FolderOpen size={16}/> : <Folder size={16}/>}
               {p.name}
             </button>
-            <details className="project-menu">
+            <details
+              className="project-menu"
+              onToggle={(e) => {
+                if (!e.currentTarget.open) return;
+                document.querySelectorAll<HTMLDetailsElement>("details.project-menu[open]").forEach((menu) => {
+                  if (menu !== e.currentTarget) menu.removeAttribute("open");
+                });
+              }}
+            >
               <summary aria-label={t("Proje işlemleri","Project actions")+" · "+p.name}>···</summary>
               <div><button disabled={!api.deleteProject} onClick={async e=>{
                 e.currentTarget.closest("details")?.removeAttribute("open");
@@ -126,23 +155,23 @@ function App() {
             </details>
           </div>
           ))}
-          <div id="version-history"/>
+          <div id="version-history" ref={setHistoryHost}/>
         </aside>
         {!!error && (
-          <p role="alert">
+          <p className="global-alert" role="alert">
             {error instanceof ApiError
               ? error.localize(lang === "en" ? "en" : "tr")
               : t("İstek başarısız", "Request failed")}
           </p>
         )}
-        {project && <Workspace key={project.id} project={project} t={t} />}
+        {project && <Workspace key={project.id} project={project} t={t} historyHost={historyHost} />}
         {!project && !error && !projects.length && <section className="starter"><button onClick={()=>add(true)}>{t("İlk projeni oluştur","Create your first project")}</button></section>}
       </div>
     </main>
   );
 }
 
-function Workspace({ project, t }: { project: Project; t: Translate }) {
+function Workspace({ project, t, historyHost }: { project: Project; t: Translate; historyHost: HTMLDivElement | null }) {
   const [prompt, edit] = useState("");
   const promptField = useRef<HTMLTextAreaElement>(null);
   const samples = [
@@ -162,15 +191,34 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
   const [run, setRun] = useState(
     mock ? "" : (runTracker(base, project.id).activeRun() ?? ""),
   );
-  const [log, record] = useState<Pick<(typeof events)[number],"seq"|"status"|"round"|"timestamp"|"message">[]>([]);
+  const [log, record] = useState<{ seq: number; status: string; round: number; timestamp: string; message: string }[]>(() =>
+    run && !mock ? runTracker(base, project.id).cachedEvents(run) : [],
+  );
   const [status, stage] = useState("");
+  const [reconnecting, setReconnecting] = useState(false);
   const [runMode, setRunMode] = useState<RunMode>();
+  const [runReference, setRunReference] = useState("");
+  const [revisionRun, setRevisionRun] = useState(() =>
+    run && !mock ? runTracker(base, project.id).isRevision(run) : false,
+  );
+  const [latestRunVersion, setLatestRunVersion] = useState("");
+  const lastAutoVersion = useRef("");
   const [start,setStart]=useState<number>();
   const [end,setEnd]=useState<number|null>(null);
   const [runError,setRunError]=useState<Run["error"]>(null);
+  function noteProducedVersion(versionId: string | null | undefined) {
+    if (!versionId) return;
+    setLatestRunVersion(versionId);
+    if (lastAutoVersion.current !== versionId) {
+      lastAutoVersion.current = versionId;
+      selectVersion(versionId);
+    }
+  }
   function applyRun(r:Run) {
     stage(r.status);setRound(r.round);setRunMode(r.mode);setRunError(r.error);
     setStart(Date.parse(r.created_at));setEnd(r.finished_at ? Date.parse(r.finished_at) : null);
+    setRunReference(r.reference_url ? base.replace(/\/+$/, "") + r.reference_url : "");
+    noteProducedVersion(r.latest_version_id);
   }
   const [round, setRound] = useState(0);
   const [error, fail] = useState<unknown>();
@@ -182,6 +230,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
   useEffect(() => {
     if (!run) return;
     const controller = new AbortController();
+    setReconnecting(false);
     if (mock) {
       const timers = events.map((event, i) =>
         window.setTimeout(
@@ -189,30 +238,35 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
             stage(event.status);
             if(["completed","failed","cancelled","interrupted"].includes(event.status)) setEnd(Date.now());
             setRound(event.round);
-            record((old) => [...old, event]);
+            record((old) => (old.some((item) => item.seq === event.seq) ? old : [...old, event]));
           },
           350 * (i + 1),
         ),
       );
       return () => timers.forEach(clearTimeout);
     }
-    runTracker(base, project.id)
+    const tracker = runTracker(base, project.id);
+    record(tracker.cachedEvents(run));
+    setRevisionRun(tracker.isRevision(run));
+    tracker
       .watch(
         run,
         applyRun,
         (e) => {
+          setReconnecting(false);
           stage(e.status);
+          noteProducedVersion(e.version_id);
           if(["completed","failed","cancelled","interrupted"].includes(e.status)){
             setEnd(Date.parse(e.timestamp));
-            runTracker(base,project.id).get(run,controller.signal).then(r=>{
+            tracker.get(run,controller.signal).then(r=>{
               if(!controller.signal.aborted) applyRun(r);
             }).catch(err=>{if(!controller.signal.aborted) fail(err)});
           }
           setRound(e.round);
-          record((old) => [...old, e]);
+          record((old) => (old.some((item) => item.seq === e.seq) ? old : [...old, e]));
         },
         (s) => {
-          if (s === "reconnecting") stage(s);
+          setReconnecting(s === "reconnecting");
         },
         controller.signal,
       )
@@ -224,22 +278,29 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
   const active =
     !!run &&
     !["completed", "failed", "interrupted", "cancelled"].includes(status);
+  const activeReference = reference || runReference;
   async function submit() {
     try {
       wait(true);
       fail(null);
+      const isRevision = Boolean(version);
       retry.current ??= prepareSubmission(base, project.id, {
         prompt,
         image,
         baseVersionId: version || undefined,
       });
       const id = mock ? crypto.randomUUID() : (await retry.current()).run_id;
+      if (!mock) runTracker(base, project.id).markRevision(id, isRevision);
       stage("queued");
+      setReconnecting(false);
+      setRevisionRun(isRevision);
       setStart(Date.now());setEnd(null);setRunError(null);
       setRunMode(mock ? "mock" : undefined);
       setRound(0);
       record([]);
       setRun(id);
+      edit("");
+      attach(undefined);
       retry.current = null;
     } catch (err) {
       fail(err);
@@ -258,8 +319,9 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           t={t}
           mock={mock}
           base={base}
-          refresh={status}
-          reference={reference}
+          refresh={status + ":" + latestRunVersion}
+          reference={activeReference}
+          historyHost={historyHost}
         />
         {reference && !version && <img className="attachment" src={reference} alt={t("Seçilen referans","Selected reference")}/>}
         <form
@@ -317,8 +379,8 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
         </h3>
         <div className="run-state" role="status">
           {runMode && <small>{t("Koşu modu","Run mode")} · {runMode}</small>}
-          <strong>{status ? statusLabel(status,t) : t("İstek bekleniyor", "Waiting for a request")}</strong>
-          {status && <small>{round === 0 ? t("İlk üretim","Initial generation") : t("Düzeltme turu","Correction round")+" "+round}</small>}
+          <strong>{reconnecting ? statusLabel("reconnecting", t) : status ? statusLabel(status,t) : t("İstek bekleniyor", "Waiting for a request")}</strong>
+          {status && <small>{round === 0 ? (revisionRun ? t("Revizyon", "Revision") : t("İlk üretim","Initial generation")) : t("Düzeltme turu","Correction round")+" "+round}</small>}
         </div>
         {start!==undefined && <Elapsed start={start} end={end} t={t}/>}
         {runError && <RunFailure error={runError} t={t}/>}

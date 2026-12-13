@@ -51,7 +51,9 @@ or emoji placeholders. Do not add external image URLs in sample data, CSS, or JS
 Put application files in src and UTF-8 text assets in public/assets. Use relative imports for local files and use
 import.meta.env.BASE_URL for URLs to public assets. The build and preview may run under a version
 prefix. Use hash routing for application pages, such as #/discover for the logical route /discover,
-so direct navigation and refresh keep the version prefix. Use semantic elements and labels for controls.
+so direct navigation and refresh keep the version prefix. Wrap localStorage or sessionStorage reads
+and writes in try/catch with an in-memory fallback, because sandboxed preview iframes run with an
+opaque origin where web storage throws SecurityError. Use semantic elements and labels for controls.
 For a straight apostrophe in JSX text, use the HTML entity &apos;, as in <p>İstanbul&apos;da</p>.
 JSX text renders backslashes literally. When serializing CodeOutput as JSON, preserve the JSX text as
 written and escape only characters required by JSON. Before returning, check JSX labels, headings,

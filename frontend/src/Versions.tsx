@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Maximize2, Minimize2 } from "lucide-react";
+import { Maximize2, Minimize2, Copy, Check } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Monitor, Smartphone, Heart, Eye, Code2, ListChecks, GitCompareArrows, MapPin } from "lucide-react";
 import { httpClient } from "./api/client";
@@ -82,6 +82,41 @@ function Demo({ t }: { t: Translate }) {
   );
 }
 
+function DiffView({ patch }: { patch: string }) {
+  const lines = patch.split("\n");
+  return (
+    <pre className="diff-code">
+      {lines.map((line, i) => {
+        const cls =
+          line.startsWith("+++") || line.startsWith("---")
+            ? "diff-meta"
+            : line.startsWith("@@")
+              ? "diff-hunk"
+              : line.startsWith("+")
+                ? "diff-add"
+                : line.startsWith("-")
+                  ? "diff-del"
+                  : "";
+        return (
+          <span key={i} className={"diff-line " + cls}>
+            {line}
+            {i < lines.length - 1 ? "\n" : ""}
+          </span>
+        );
+      })}
+    </pre>
+  );
+}
+
+function preferredFile(paths: string[]) {
+  return (
+    paths.find((p) => p === "src/App.tsx") ??
+    paths.find((p) => p.startsWith("src/")) ??
+    paths[0] ??
+    ""
+  );
+}
+
 export function Versions({
   starter,
   projectId,
@@ -92,6 +127,7 @@ export function Versions({
   base,
   refresh,
   reference,
+  historyHost,
 }: {
   projectId: string;
   starter: import("react").ReactNode;
@@ -102,24 +138,40 @@ export function Versions({
   base: string;
   refresh: string;
   reference: string;
+  historyHost: HTMLElement | null;
 }) {
   const [items, setItems] = useState<Version[]>([]);
   const [tab, setTab] = useState<Tab>("preview");
   const [mobile, size] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const [expanded, expand] = useState(false);
+  const [fallbackExpanded, setFallbackExpanded] = useState(false);
   useEffect(()=>{
-    const sync=()=>expand(!!frame.current && document.fullscreenElement===frame.current);
+    const sync=()=>{
+      const active = !!frame.current && document.fullscreenElement===frame.current;
+      expand(active);
+      if (active) setFallbackExpanded(false);
+    };
+    const onKey=(e:KeyboardEvent)=>{ if(e.key==="Escape") setFallbackExpanded(false); };
     document.addEventListener("fullscreenchange",sync);
-    return ()=>document.removeEventListener("fullscreenchange",sync);
+    document.addEventListener("keydown",onKey);
+    return ()=>{
+      document.removeEventListener("fullscreenchange",sync);
+      document.removeEventListener("keydown",onKey);
+    };
   },[]);
+  const isExpanded = expanded || fallbackExpanded;
   const [file, pick] = useState("");
   const [paths, setPaths] = useState<string[]>([]);
   const [content, show] = useState("");
+  const [binaryFile, setBinaryFile] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [report, setReport] = useState<typeof passed>();
   const [changes, setDiff] = useState<typeof diff>();
   const [error, fail] = useState(false);
   const [listError, listFail] = useState(false);
+  const selectedRef = useRef(id);
+  selectedRef.current = id;
   const root = base.replace(/\/$/, "") + "/versions/" + encodeURIComponent(id);
   useEffect(() => {
     let current = true;
@@ -135,7 +187,10 @@ export function Versions({
         if (current) {
           listFail(false);
           setItems(items);
-          select(items.some((v) => v.id === id) ? id : (items[0]?.id ?? ""));
+          const cur = selectedRef.current;
+          if (!cur || !items.some((v) => v.id === cur)) {
+            select(items[0]?.id ?? "");
+          }
         }
       })
       .catch(() => {
@@ -150,31 +205,17 @@ export function Versions({
     const get = httpClient(root);
     const first = id === versions.items[0].id;
     fail(false);
-    show("");
     setReport(undefined);
     setDiff(undefined);
     setPaths([]);
-    async function load() {
-      if (!id) return;
+    if (!id) return;
+    async function loadTab() {
       if (tab === "code") {
         const data = mock ? files : await get<typeof files>("/files");
         if (!current) return;
-        setPaths(data.files.map((f) => f.path));
-        if (file) {
-          const body = mock
-            ? first && file === source.path
-              ? source.content
-              : null
-            : (
-                await get<typeof source>(
-                  "/files?path=" + encodeURIComponent(file),
-                )
-              ).content;
-          if (current) {
-            show(body ?? "");
-            fail(body === null);
-          }
-        }
+        const nextPaths = data.files.map((f) => f.path);
+        setPaths(nextPaths);
+        pick((prev) => (prev && nextPaths.includes(prev) ? prev : preferredFile(nextPaths)));
       }
       if (tab === "report") {
         const data = mock
@@ -193,7 +234,47 @@ export function Versions({
         if (current) setDiff(data);
       }
     }
-    load().catch(() => {
+    loadTab().catch(() => {
+      if (current) fail(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [root, tab, id, mock]);
+  useEffect(() => {
+    let current = true;
+    setCopied(false);
+    setBinaryFile(false);
+    show("");
+    if (tab !== "code" || !id || !file) return;
+    fail(false);
+    const get = httpClient(root);
+    const first = id === versions.items[0].id;
+    async function loadFile() {
+      if (mock) {
+        const body = first && file === source.path ? source.content : null;
+        if (!current) return;
+        if (body === null) {
+          setBinaryFile(file.endsWith(".png"));
+          fail(!file.endsWith(".png"));
+        } else {
+          show(body);
+        }
+        return;
+      }
+      const response = await get<{ path: string; content: string | null; binary?: boolean }>(
+        "/files?path=" + encodeURIComponent(file),
+      );
+      if (!current) return;
+      if (response.binary || response.content === null) {
+        setBinaryFile(true);
+        show("");
+      } else {
+        setBinaryFile(false);
+        show(response.content);
+      }
+    }
+    loadFile().catch(() => {
       if (current) fail(true);
     });
     return () => {
@@ -202,7 +283,7 @@ export function Versions({
   }, [root, tab, file, id, mock]);
   const version = items.find((v) => v.id === id);
   const owner = version?.run_id;
-  const [sourceRun, setSourceRun] = useState<{id:string;mode:RunMode}>();
+  const [sourceRun, setSourceRun] = useState<{id:string;mode:RunMode;reference_url?:string|null}>();
   useEffect(()=>{
     if (!owner || mock) return;
     const controller=new AbortController();
@@ -212,7 +293,12 @@ export function Versions({
     return ()=>controller.abort();
   },[owner,projectId,base,mock]);
   const versionMode = mock && owner===sampleRun.id ? sampleRun.mode : sourceRun?.id===owner ? sourceRun?.mode : undefined;
-  const sidebar = document.getElementById("version-history");
+  const effectiveReference =
+    reference ||
+    (sourceRun?.id === owner && sourceRun?.reference_url
+      ? base.replace(/\/+$/, "") + sourceRun.reference_url
+      : "");
+  const sidebar = historyHost ?? document.getElementById("version-history");
   const versionState = (value:string) => ({
     passed:t("Geçti","Passed"), failed:t("Başarısız","Failed"), not_run:t("Çalıştırılmadı","Not run"),
     review_required:t("İnceleme gerekli","Review required"), created:t("Oluşturuldu","Created"), testing:t("Test ediliyor","Testing")
@@ -240,13 +326,15 @@ export function Versions({
             </button>
           ))}
         </nav>
-        {version && <span className="version-caption">v{version.number} · {versionState(version.status)}{versionMode && " · "+versionMode}{mock && " · "+t("Örnek veri","Demo data")}</span>}
+        <div className="toolbar-meta">
+          {version && <span className="version-caption">v{version.number} · {versionState(version.status)}{versionMode && " · "+versionMode}{mock && " · "+t("Örnek veri","Demo data")}</span>}
+          {version && !mock && (
+            <a className="export-link" href={root + "/export"}>{t("ZIP indir", "Download ZIP")}</a>
+          )}
+        </div>
         {sidebar && items.length>0 && createPortal(<section className="history"><h3>{t("Sürümler","Versions")}</h3>{items.map(v=><button key={v.id} aria-pressed={v.id===id} onClick={()=>{select(v.id);pick("")}}>
           <strong>v{v.number}</strong><span>{versionState(v.status)}{mock && " · "+t("Örnek","Demo")}<small>{new Date(v.created_at).toLocaleString(t("tr-TR","en-GB"),{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</small></span>
         </button>)}</section>,sidebar)}
-        {version && !mock && (
-          <a href={root + "/export"}>{t("ZIP indir", "Download ZIP")}</a>
-        )}
       </div>
       {listError || error ? (
         <p role="alert">{t("Veri alınamadı.", "Data unavailable.")}</p>
@@ -256,17 +344,30 @@ export function Versions({
       ) : (
         <>
           {tab === "preview" && (
-            <div className="preview-stage" ref={frame}>
+            <div className={"preview-stage" + (fallbackExpanded ? " expanded" : "")} ref={frame}>
               <div className="device-picker" role="group" aria-label={t("Önizleme boyutu", "Preview size")}>
                 <button aria-pressed={!mobile} onClick={() => size(false)}><Monitor size={16}/>{t("Masaüstü", "Desktop")}</button>
                 <button aria-pressed={mobile} onClick={() => size(true)}><Smartphone size={16}/>{t("Mobil", "Mobile")}</button>
-                {document.fullscreenEnabled && <button aria-pressed={expanded} onClick={async()=>{try{if(expanded) await document.exitFullscreen();else await frame.current?.requestFullscreen()}catch{fail(true)}}}>
-                  {expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}
-                  {expanded?t("Tam ekrandan çık","Exit full screen"):t("Tam ekran","Full screen")}
-                </button>}
+                <button aria-pressed={isExpanded} onClick={async()=>{
+                  if (fallbackExpanded) { setFallbackExpanded(false); return; }
+                  if (expanded) { try { await document.exitFullscreen(); } catch { setFallbackExpanded(false); } return; }
+                  if (document.fullscreenEnabled && frame.current?.requestFullscreen) {
+                    try {
+                      await Promise.race([
+                        frame.current.requestFullscreen(),
+                        new Promise((resolve) => window.setTimeout(resolve, 150)),
+                      ]);
+                      if (document.fullscreenElement === frame.current) return;
+                    } catch { /* Fall back to in-page expansion */ }
+                  }
+                  setFallbackExpanded(true);
+                }}>
+                  {isExpanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}
+                  {isExpanded?t("Tam ekrandan çık","Exit full screen"):t("Tam ekran","Full screen")}
+                </button>
               </div>
-              <div className={reference ? "comparison" : ""}>
-              {reference && <figure><figcaption>{t("Seçilen referans","Selected reference")}</figcaption><img src={reference} alt={t("Referans görsel","Reference image")}/></figure>}
+              <div className={effectiveReference ? "comparison" : ""}>
+              {effectiveReference && <figure><figcaption>{t("Seçilen referans","Selected reference")}</figcaption><img src={effectiveReference} alt={t("Referans görsel","Reference image")}/></figure>}
               <div className={"preview " + (mobile ? "mobile" : "")}>
                 {version.preview_available !== true ? (
                   <p role="status">{t("Önizleme hazırlanıyor", "Preparing preview")}</p>
@@ -284,16 +385,43 @@ export function Versions({
             </div>
           )}
           {tab === "code" && (
-            <>
-              <nav>
-                {paths.map((p) => (
-                  <button key={p} onClick={() => pick(p)}>
-                    {p}
+            <div className="code-panel">
+              <div className="code-bar">
+                <nav className="file-tabs" aria-label={t("Kaynak dosyalar", "Source files")}>
+                  {paths.map((p) => (
+                    <button
+                      key={p}
+                      className={file === p ? "active" : ""}
+                      aria-pressed={file === p}
+                      onClick={() => pick(p)}
+                    >
+                      {p}
+                    </button>
+                  ))}
+                </nav>
+                {file && !binaryFile && content && (
+                  <button
+                    type="button"
+                    className="copy-code"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(content);
+                        setCopied(true);
+                        window.setTimeout(() => setCopied(false), 1800);
+                      } catch { /* Clipboard unavailable */ }
+                    }}
+                  >
+                    {copied ? <Check size={14} /> : <Copy size={14} />}
+                    {copied ? t("Kopyalandı", "Copied") : t("Kopyala", "Copy")}
                   </button>
-                ))}
-              </nav>
-              <pre>{content}</pre>
-            </>
+                )}
+              </div>
+              {binaryFile ? (
+                <p className="code-note">{t("İkili dosya metin olarak görüntülenemez.", "Binary files cannot be displayed as text.")}</p>
+              ) : (
+                <pre>{content}</pre>
+              )}
+            </div>
           )}
           {tab === "report" && report && (
             <>
@@ -315,7 +443,15 @@ export function Versions({
                   <p>
                     {t("Gözlenen", "Observed")} · {c.observed}
                   </p>
-                  {!mock && c.evidence_ids.map(id=><p key={id}><a href={root+"/artifacts/"+encodeURIComponent(id)}>{report.artifacts.find(a=>a.id===id)?.path ?? t("Kanıtı aç","Open evidence")}</a></p>)}
+                  {!mock && c.evidence_ids.map(eid=>{
+                    const art = report.artifacts.find(a=>a.id===eid);
+                    const url = root+"/artifacts/"+encodeURIComponent(eid);
+                    return (
+                      <p key={eid}>
+                        <a href={url} target="_blank" rel="noopener noreferrer">{art?.path ?? t("Kanıtı aç","Open evidence")}</a>
+                      </p>
+                    );
+                  })}
                 </details>
               ))}
               <details><summary>{t("Tasarım planı","Design plan")}</summary>
@@ -323,14 +459,27 @@ export function Versions({
               </details>
               <h3>{t("Bulgular","Findings")}</h3>
               {report.findings.length ? report.findings.map((f,i)=><p key={i}>{f}</p>) : <p>{t("Bulgu kaydedilmedi.","No findings recorded.")}</p>}
-              {!mock &&
-                report.artifacts.map((a) => (
-                  <p key={a.id}>
-                    <a href={root + "/artifacts/" + encodeURIComponent(a.id)}>
-                      {a.path}
-                    </a>
-                  </p>
-                ))}
+              {!mock && report.artifacts.length > 0 && (
+                <div className="artifact-gallery">
+                  {report.artifacts.map((a) => {
+                    const url = root + "/artifacts/" + encodeURIComponent(a.id);
+                    return a.kind === "screenshot" ? (
+                      <figure className="artifact-shot" key={a.id}>
+                        <a href={url} target="_blank" rel="noopener noreferrer">
+                          <img src={url} alt={a.path} loading="lazy" />
+                        </a>
+                        <figcaption>
+                          <a href={url} target="_blank" rel="noopener noreferrer">{a.path}</a>
+                        </figcaption>
+                      </figure>
+                    ) : (
+                      <p key={a.id}>
+                        <a href={url} target="_blank" rel="noopener noreferrer">{a.path}</a>
+                      </p>
+                    );
+                  })}
+                </div>
+              )}
             </>
           )}
           {tab === "diff" && !error &&
@@ -338,7 +487,7 @@ export function Versions({
               changes.changes.map((c) => (
                 <section key={c.path}>
                   <h3>{c.path}</h3>
-                  <pre>{c.unified_diff}</pre>
+                  <DiffView patch={c.unified_diff} />
                 </section>
               ))
             ) : (

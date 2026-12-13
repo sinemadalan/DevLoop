@@ -309,3 +309,48 @@ def test_engine_environment_omits_unset_values(settings):
         "MODEL_ID": "test-model", "PROVIDER_TIMEOUT_SEC": "300", "RUN_TIMEOUT_SEC": "30",
         "SANDBOX_TIMEOUT_SEC": "300",
     }
+
+
+async def test_run_once_creates_sandbox_with_run_ttl(
+    client, project, session_factory, settings, monkeypatch,
+):
+    captured = {}
+
+    class RecordingSandbox(worker.DockerSandbox):
+        def __init__(self, run_id=None, **kwargs):
+            captured["run_id"] = run_id
+            captured["kwargs"] = kwargs
+            super().__init__(run_id, **kwargs)
+
+        def kill_run(self) -> None:
+            return None
+
+    class DummyProcess:
+        pid = None
+        def __init__(self, target=None, args=()):
+            captured["target"] = target
+            captured["args"] = args
+        def start(self): pass
+        def join(self, timeout=None): pass
+        def is_alive(self): return False
+        def close(self): pass
+
+    class DummyContext:
+        Process = DummyProcess
+
+    monkeypatch.setattr(worker, "DockerSandbox", RecordingSandbox)
+    monkeypatch.setattr(worker.multiprocessing, "get_context", lambda _mode: DummyContext())
+    settings.pipeline_mode = "fixture"
+    accepted = await client.post(
+        f"/projects/{project['id']}/runs",
+        headers={"Idempotency-Key": "ttl-check"},
+        files={"prompt": (None, "TTL kontrolü")},
+    )
+    run_id = accepted.json()["run_id"]
+    await asyncio.to_thread(worker.run_once, session_factory, settings)
+    assert captured["run_id"] == run_id
+    assert captured["kwargs"] == {
+        "availability_ttl": worker.RUN_SANDBOX_TTL_SEC,
+        "unavailable_ttl": worker.RUN_SANDBOX_TTL_SEC,
+    }
+    assert isinstance(captured["args"][2], RecordingSandbox)

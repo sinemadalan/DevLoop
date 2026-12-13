@@ -264,7 +264,9 @@ def run_once(
     if runner is None:
         with session_factory() as session:
             if session.get(Run, run_id).mode != "mock":
-                runner = DockerSandbox(run_id)
+                runner = DockerSandbox(
+                    run_id, availability_ttl=RUN_SANDBOX_TTL_SEC, unavailable_ttl=RUN_SANDBOX_TTL_SEC
+                )
     process = multiprocessing.get_context("spawn").Process(target=run_child, args=(settings, run_id, runner))
     started = monotonic()
     planning_checked = False

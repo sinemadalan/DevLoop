@@ -64,6 +64,25 @@ class RunnerTests(unittest.TestCase):
         self.assertEqual(result.build["status"], "not_run")
         self.assertEqual(result.artifact_files, [])
 
+    def test_stages_world_accessible_workspace_for_unprivileged_container(self):
+        seen_modes = {}
+
+        def reply(workdir, command, timeout, *, env):
+            path = Path(workdir)
+            seen_modes["workdir"] = path.stat().st_mode & 0o777
+            seen_modes["driver_dir"] = (path / "driver").stat().st_mode & 0o777
+            seen_modes["driver_file"] = (path / "driver/run.mjs").stat().st_mode & 0o777
+            seen_modes["source_file"] = (path / "project/src/main.tsx").stat().st_mode & 0o777
+            return self._reply(workdir, command, timeout, env=env)
+
+        self.sandbox.run.side_effect = reply
+        result = run_checks(self.files, self.plan, self.sandbox, self.workdir, timeout_sec=45)
+        self.assertEqual(result.build["status"], "passed")
+        self.assertEqual(seen_modes["workdir"], 0o777)
+        self.assertEqual(seen_modes["driver_dir"] & 0o555, 0o555)
+        self.assertEqual(seen_modes["driver_file"] & 0o444, 0o444)
+        self.assertEqual(seen_modes["source_file"] & 0o444, 0o444)
+
     def _reply(self, workdir, command, timeout, *, env):
         self.assertEqual((command, timeout), (["node", "driver/run.mjs"], 45))
         self.assertEqual(env, {})
