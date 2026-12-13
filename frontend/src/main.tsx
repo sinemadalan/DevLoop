@@ -145,7 +145,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
   const [run, setRun] = useState(
     mock ? "" : (runTracker(base, project.id).activeRun() ?? ""),
   );
-  const [log, record] = useState<string[]>([]);
+  const [log, record] = useState<Pick<(typeof events)[number],"seq"|"status"|"round"|"timestamp"|"message">[]>([]);
   const [status, stage] = useState("");
   const [round, setRound] = useState(0);
   const [error, fail] = useState<unknown>();
@@ -163,7 +163,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           () => {
             stage(event.status);
             setRound(event.round);
-            record((old) => [...old, event.message]);
+            record((old) => [...old, event]);
           },
           350 * (i + 1),
         ),
@@ -177,7 +177,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
         (e) => {
           stage(e.status);
           setRound(e.round);
-          record((old) => [...old, e.message]);
+          record((old) => [...old, e]);
         },
         (s) => {
           if (s === "reconnecting") stage(s);
@@ -286,8 +286,12 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           {status && <small>{round === 0 ? t("İlk üretim","Initial generation") : t("Düzeltme turu","Correction round")+" "+round}</small>}
         </div>
         <ol className="timeline">
-          {log.map((msg, i) => (
-            <li key={i}>{msg}</li>
+          {log.map((event, i) => (
+            <li key={event.seq} className={event.status==="failed" ? "failed-step" : active && i===log.length-1 ? "active-step" : ""}>
+              <strong>{statusLabel(event.status,t)}</strong>
+              <small><time dateTime={event.timestamp}>{new Date(event.timestamp).toLocaleTimeString(t("tr-TR","en-GB"))}</time> · {t("Tur","Round")} {event.round}</small>
+              <div>{event.message}</div>
+            </li>
           ))}
         </ol>
         {active && (
