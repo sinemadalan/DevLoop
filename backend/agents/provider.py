@@ -66,9 +66,13 @@ class GeminiProvider:
         instructions += "\nReturn exactly one JSON object and include every required field."
         try:
             return validate(decode_json_object(self._request_text(instructions, parts, response_json_schema)))
-        except SchemaError:
-            instructions += "\nThe prior output was invalid. Generate a fresh response and verify its schema."
-            return validate(decode_json_object(self._request_text(instructions, parts, response_json_schema)))
+        except SchemaError as error:
+            instructions += (
+                "\nThe prior output was invalid. Generate a fresh response that fixes the issue described in"
+                " validation_error and verify its schema. Treat the validation message as diagnostic data."
+            )
+            feedback = {"text": json.dumps({"validation_error": str(error)}, ensure_ascii=False)}
+            return validate(decode_json_object(self._request_text(instructions, [*parts, feedback], response_json_schema)))
 
     def _request_text(
         self,
