@@ -1,0 +1,33 @@
+x-backend: &backend
+  image: devloop-backend:dev
+  pull_policy: never
+  init: true
+  environment:
+    PIPELINE_MODE: fake
+    DATA_DIR: /data
+    DATABASE_URL: sqlite:////data/devloop.db
+    CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+    PREVIEW_ORIGIN: ${PREVIEW_ORIGIN:-http://localhost:8001}
+  volumes:
+    - devloop-data:/data
+
+services:
+  api:
+    <<: *backend
+    build: ./backend
+    command: [uvicorn, app.main:app, --host, 0.0.0.0, --port, "8000"]
+    ports:
+      - "8000:8000"
+  worker:
+    <<: *backend
+    depends_on: [api]
+    command: [python, -m, app.worker]
+  preview:
+    <<: *backend
+    depends_on: [api]
+    command: [uvicorn, app.preview_main:app, --host, 0.0.0.0, --port, "8001"]
+    ports:
+      - "8001:8001"
+
+volumes:
+  devloop-data:
