@@ -67,7 +67,10 @@ class GeminiProviderTests(unittest.TestCase):
         self.connection.close.assert_called_once()
 
     def test_retries_invalid_json_and_wrong_schema_once_each(self):
-        for invalid in ('{"pages":', '{"pages": 5}'):
+        for invalid, feedback in (
+            ('{"pages":', "Model output is not valid JSON."),
+            ('{"pages": 5}', "DesignSpec.pages is missing or has the wrong type."),
+        ):
             with self.subTest(invalid=invalid):
                 self.connection.request.reset_mock()
                 self.connection.getresponse.side_effect = [
@@ -76,8 +79,10 @@ class GeminiProviderTests(unittest.TestCase):
                 ]
                 self.assertEqual(self.generate(), self.spec)
                 first, retry = [json.loads(call.kwargs["body"]) for call in self.connection.request.call_args_list]
-                self.assertEqual(first["contents"], retry["contents"])
-                self.assertEqual(len(first["contents"][0]["parts"]), 1)
+                first_parts = first["contents"][0]["parts"]
+                retry_parts = retry["contents"][0]["parts"]
+                self.assertEqual(retry_parts[:-1], first_parts)
+                self.assertEqual(json.loads(retry_parts[-1]["text"]), {"validation_error": feedback})
                 self.assertIn("prior output was invalid", retry["systemInstruction"]["parts"][0]["text"])
 
     def test_two_invalid_outputs_raise_schema_error(self):

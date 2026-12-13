@@ -155,13 +155,7 @@ class CodeGenerationTests(unittest.TestCase):
 
         self.assertEqual(self.ports.save_version.call_count, len(cases))
 
-    def test_retries_tailwind_import_and_saves_clean_second_generation(self):
-        invalid = dict(self.output)
-        invalid["files"] = [
-            *self.output["files"],
-            {"path": "src/styles/generated.css", "content": '@import "tailwindcss";'},
-        ]
-
+    def test_retries_invalid_source_with_feedback_and_saves_clean_second_generation(self):
         def response_with(output):
             response = Mock(status=200)
             response.read.return_value = json.dumps({
@@ -173,18 +167,31 @@ class CodeGenerationTests(unittest.TestCase):
             return response
 
         provider = GeminiProvider(model_id="test-model", api_key="test-key")
-        with patch("backend.agents.provider.HTTPSConnection") as connection_factory:
-            connection = connection_factory.return_value
-            connection.getresponse.side_effect = [response_with(invalid), response_with(self.output)]
+        for path, content, expected_error in (
+            ("src/styles/generated.css", '@import "tailwindcss";', "Unsupported CSS package import 'tailwindcss'"),
+            (
+                "src/data/eventsData.ts",
+                'export const image = "https://example.com/event.png";',
+                "External URLs are not allowed in generated source",
+            ),
+        ):
+            with self.subTest(path=path), patch("backend.agents.provider.HTTPSConnection") as connection_factory:
+                self.ports.save_version.reset_mock()
+                invalid_files = [*self.output["files"], {"path": path, "content": content}]
+                invalid = self.output | {"files": invalid_files}
+                connection = connection_factory.return_value
+                connection.getresponse.side_effect = [response_with(invalid), response_with(self.output)]
 
-            version = generate_version(
-                self.ctx, self.plan, provider, self.ports, test_plan=self.test_plan,
-            )
+                version = generate_version(self.ctx, self.plan, provider, self.ports, test_plan=self.test_plan)
 
-        self.assertEqual(version, VersionRef("new-version", 2))
-        self.assertEqual(connection.request.call_count, 2)
-        self.ports.save_version.assert_called_once()
-        self.assertNotIn("src/styles/generated.css", self.ports.save_version.call_args.kwargs["files"])
+                self.assertEqual(version, VersionRef("new-version", 2))
+                self.assertEqual(connection.request.call_count, 2)
+                retry = json.loads(connection.request.call_args.kwargs["body"])
+                feedback = json.loads(retry["contents"][0]["parts"][-1]["text"])["validation_error"]
+                self.assertIn(expected_error, feedback)
+                self.assertIn(path, feedback)
+                self.ports.save_version.assert_called_once()
+                self.assertNotIn(path, self.ports.save_version.call_args.kwargs["files"])
 
     def test_rejects_duplicate_or_conflicting_paths(self):
         for extra_files in (

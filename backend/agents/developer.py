@@ -18,15 +18,25 @@ if TYPE_CHECKING:
 def plan_design(ctx: RunContext, provider: GeminiProvider) -> JsonObject:
     """Produce the full DesignSpec for a new app or a revision."""
     planning_input: JsonObject = {"request": ctx.prompt}
-    if ctx.base_version is not None:
-        base = ctx.base_version
+    base = ctx.base_version
+    if base is not None:
         planning_input["base_version"] = {"plan": base.plan, "files": base.files}
 
     def validate(plan: JsonObject) -> JsonObject:
         plan = validate_design_spec(plan)
-        if ctx.image_path is None and plan["visual"]["observed"]:
-            raise SchemaError("DesignSpec.visual.observed must be empty without a reference image.")
-        return plan
+        if ctx.image_path is not None:
+            return plan
+        if base is None:
+            if plan["visual"]["observed"]:
+                raise SchemaError("DesignSpec.visual.observed must be empty without a reference image.")
+            return plan
+
+        base_visual = (base.plan or {}).get("visual")
+        base_observed = base_visual.get("observed") if isinstance(base_visual, dict) else None
+        observed = []
+        if isinstance(base_observed, list) and all(isinstance(item, str) for item in base_observed):
+            observed = base_observed.copy()
+        return plan | {"visual": plan["visual"] | {"observed": observed}}
 
     return provider.generate_json(
         instructions=DEVELOPER_INSTRUCTIONS,

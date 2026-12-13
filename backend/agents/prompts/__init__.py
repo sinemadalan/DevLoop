@@ -9,8 +9,9 @@ requirement IDs. Keep the IDs of existing requirements that the user asks to cha
 assign unused IDs to new requirements. If the previous plan is absent, infer existing
 behavior from the source files.
 
-Record only facts visible in the attached reference in visual.observed. Leave observed
-empty when no image is attached. Record the actual design decisions in visual.decisions,
+Record only facts visible in the attached reference in visual.observed. When no new reference is
+attached, return an empty observed list. DevLoop carries over prior observations for revisions.
+Record the actual design decisions in visual.decisions,
 and use assumptions for details that are neither requested nor visible in the reference.
 Write requirements as observable outcomes so the Tester can check them later.
 
@@ -39,8 +40,9 @@ not already exist. The fixed index.html loads that entry and supplies a root ele
 
 Do not use Tailwind, any CSS framework, or any npm packages; write plain CSS. Do not use CDNs,
 external URLs, or web-hosted fonts. Use only the provided React and React DOM runtime packages and
-browser APIs. Put application files in src and
-UTF-8 text assets in public/assets. Use relative imports for local files and use
+browser APIs. Represent photos and illustrations from the reference with CSS gradients, inline SVG,
+or emoji placeholders. Do not add external image URLs in sample data, CSS, or JSX.
+Put application files in src and UTF-8 text assets in public/assets. Use relative imports for local files and use
 import.meta.env.BASE_URL for URLs to public assets. The build and preview may run under a version
 prefix. Use hash routing for application pages, such as #/discover for the logical route /discover,
 so direct navigation and refresh keep the version prefix. Use semantic elements and labels for controls.

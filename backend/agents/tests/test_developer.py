@@ -35,6 +35,7 @@ class DeveloperPlanningTests(unittest.TestCase):
 
     def test_revision_supplies_the_previous_plan_and_sources_and_forwards_the_image(self):
         previous_plan = deepcopy(self.plan)
+        previous_plan["visual"]["observed"] = ["Önceki görselde açık bir arka plan var."]
         files = {"src/App.tsx": "export default function App() { return <h1>Etkinlikler</h1>; }"}
         snapshot = VersionSnapshot("version-id", 1, files, previous_plan)
         prompt = "Kartlara tarih rozeti ekle ve favorileri koru."
@@ -52,15 +53,35 @@ class DeveloperPlanningTests(unittest.TestCase):
         })
         self.assertEqual(plan["requirements"][:-1], previous_plan["requirements"])
         self.assertEqual(plan["requirements"][-1]["id"], "R6")
+        self.assertEqual(plan["visual"]["observed"], ["Koyu arka plan görülüyor."])
+
+    def test_revision_without_new_image_keeps_base_observations_and_new_decisions(self):
+        previous_plan = deepcopy(self.plan)
+        previous_plan["visual"]["observed"] = ["Referansta etkinlik kartları var."]
+        original = deepcopy(previous_plan)
+        snapshot = VersionSnapshot("version-id", 1, {}, previous_plan)
+        ctx = RunContext("run-id", "project-id", "Kartları güncelle.", None, snapshot, "test-model")
+        self.plan["visual"] = {"observed": ["Yeni gözlem."], "decisions": ["Kartlara tarih ekle."]}
+
+        plan = plan_design(ctx, self.provider)
+
+        self.assertEqual(plan["visual"], {
+            "observed": original["visual"]["observed"], "decisions": ["Kartlara tarih ekle."],
+        })
+        self.assertEqual(self.plan["visual"]["observed"], ["Yeni gözlem."])
+        self.assertIsNot(plan["visual"]["observed"], previous_plan["visual"]["observed"])
+        self.assertEqual(previous_plan, original)
 
     def test_revision_still_provides_sources_when_the_base_has_no_plan(self):
         snapshot = VersionSnapshot("version-id", 1, {"index.html": "<h1>Welcome</h1>"}, None)
         ctx = RunContext("run-id", "project-id", "Başlığı değiştir.", None, snapshot, "test-model")
+        self.plan["visual"]["observed"] = ["Dayanağı olmayan gözlem."]
 
-        plan_design(ctx, self.provider)
+        plan = plan_design(ctx, self.provider)
 
         request = self.provider.generate_json.call_args.kwargs
         self.assertEqual(json.loads(request["prompt"])["base_version"], {"plan": None, "files": snapshot.files})
+        self.assertEqual(plan["visual"]["observed"], [])
 
     def test_plan_rejects_reference_observations_when_no_image_was_supplied(self):
         ctx = RunContext("run-id", "project-id", "Etkinlik keşfi oluştur.", None, None, "test-model")
