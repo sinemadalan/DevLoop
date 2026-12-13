@@ -1,10 +1,11 @@
 import json
+import os
 import unittest
 from copy import deepcopy
 from pathlib import Path
 from unittest.mock import DEFAULT, Mock, patch
 
-from backend.agents.pipeline import _run, run_pipeline
+from backend.agents.pipeline import _run, _sandbox_timeout, run_pipeline
 from backend.agents.prompts import CODE_GENERATION_INSTRUCTIONS, DEVELOPER_INSTRUCTIONS, TESTER_INSTRUCTIONS
 from backend.agents.runner import RunnerResult
 from backend.agents.source import template_files
@@ -134,6 +135,12 @@ class PipelineTests(unittest.TestCase):
 
     def _build_report(self, ctx, version_id, spec, frozen, result, provider, *, round_number):
         return ({"checks": result.checks, "findings": result.findings, "round": round_number}, [])
+
+    def test_sandbox_timeout_is_independent_of_run_timeout(self):
+        with patch.dict(os.environ, {"RUN_TIMEOUT_SEC": "900"}, clear=True):
+            self.assertEqual(_sandbox_timeout(), 300)
+        with patch.dict(os.environ, {"RUN_TIMEOUT_SEC": "60", "SANDBOX_TIMEOUT_SEC": "240"}, clear=True):
+            self.assertEqual(_sandbox_timeout(), 240)
 
     def test_public_run_pipeline_completes_with_fake_ports_model_and_sandbox(self):
         test_plan = {"checks": [

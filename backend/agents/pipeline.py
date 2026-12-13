@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 
 
 MAX_FIX_ROUNDS = 3
-DEFAULT_RUN_TIMEOUT_SEC = 300
+DEFAULT_SANDBOX_TIMEOUT_SEC = 300
 
 
 def run_pipeline(ctx: RunContext, ports: Ports, runner: Sandbox) -> RunOutcome:
@@ -92,7 +92,7 @@ def _run(ctx: RunContext, ports: Ports, runner: Sandbox, provider: GeminiProvide
             ports.set_version_status(version.id, "testing")
             ports.emit("testing", round_number, "Build ve kontroller çalıştırılıyor.", version.id)
             snapshot = ports.get_version(version.id)
-            timeout_sec = _run_timeout()
+            timeout_sec = _sandbox_timeout()
             with TemporaryDirectory(prefix="devloop-pipeline-") as temporary:
                 result = run_checks(
                     snapshot.files, frozen_plan.snapshot(), runner, Path(temporary),
@@ -170,13 +170,13 @@ def _run(ctx: RunContext, ports: Ports, runner: Sandbox, provider: GeminiProvide
         )
 
 
-def _run_timeout() -> int:
-    raw = os.environ.get("RUN_TIMEOUT_SEC", str(DEFAULT_RUN_TIMEOUT_SEC))
+def _sandbox_timeout() -> int:
+    raw = os.environ.get("SANDBOX_TIMEOUT_SEC", str(DEFAULT_SANDBOX_TIMEOUT_SEC))
     try:
         value = int(raw)
     except ValueError:
-        return DEFAULT_RUN_TIMEOUT_SEC
-    return value if value > 0 else DEFAULT_RUN_TIMEOUT_SEC
+        return DEFAULT_SANDBOX_TIMEOUT_SEC
+    return value if value > 0 else DEFAULT_SANDBOX_TIMEOUT_SEC
 
 
 def _cancelled(ports: Ports) -> bool:

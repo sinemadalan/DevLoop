@@ -135,10 +135,22 @@ class GeminiProviderTests(unittest.TestCase):
             "MODEL_API_KEY": "configured-key", "PROVIDER_TIMEOUT_SEC": "11",
         }, clear=True):
             provider = GeminiProvider.from_env()
+        schema = {"type": "object", "properties": {"checks": {"type": "array"}}, "required": ["checks"]}
         plan = provider.generate_json(
             instructions=TESTER_INSTRUCTIONS, prompt="Etkinlikleri kontrol et.", validate=validate_test_plan,
+            response_json_schema=schema,
         )
         self.assertEqual(plan, valid_plan)
         self.assertEqual(provider.model_id, "configured-model")
         self.assertEqual(self.connection_factory.call_count, 2)
         self.connection_factory.assert_called_with("generativelanguage.googleapis.com", timeout=11)
+        payload = json.loads(self.connection.request.call_args.kwargs["body"])
+        self.assertEqual(payload["generationConfig"]["responseJsonSchema"], schema)
+
+    def test_defaults_provider_timeout_to_five_minutes(self):
+        with patch.dict("os.environ", {
+            "MODEL_PROVIDER": "gemini", "MODEL_ID": "configured-model", "MODEL_API_KEY": "configured-key",
+        }, clear=True):
+            provider = GeminiProvider.from_env()
+
+        self.assertEqual(provider.timeout_sec, 300)

@@ -73,6 +73,9 @@ Each check has an actions array with objects using these exact type and field na
 - press: key (such as Tab or Enter)
 Prefer semantic HTML selectors such as button:has-text("Save") and input[aria-label="Email"] over invented class names.
 For browser checks include an assertion. For visual_review open the relevant route and let the runner capture it.
+Never abbreviate actions as single-key objects like {"open":"#/discover"} or {"click":"button"}.
+Always use the canonical action format. Example:
+{"checks":[{"id":"8bca5d91-8285-4d50-b1b2-43b876caa0f2","requirement_id":"R1","preconditions":[],"steps":["Open the discovery page and count the cards."],"expected":"Two event cards are visible.","method":"browser","mandatory":true,"severity":"major","viewport":"mobile","actions":[{"type":"open","route":"#/discover"},{"type":"count","selector":"article","value":2}]}]}
 """
 
 
