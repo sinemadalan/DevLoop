@@ -45,3 +45,23 @@ Diff yalnızca src/dateBadge.ts dosyasında false → true gösterdi. İndirilen
 Sürüm doğrulama durumu not_run. Bu kayıt fixture entegrasyonuna aittir.
 
 [Chrome'da v2 rozetleri](demo/tunnel-fixture-v2.png)
+
+## Gerçek koşular için sunum kabul şablonu
+
+Her koşu için aşağıdaki bloğu kopyalayın. Hazırlık, prova ve canlı koşu ayrı kayıt olmalıdır. Durumu yalnızca ilgili kanıtı kontrol ettikten sonra güncelleyin.
+
+| Alan | Doldurulacak değer |
+| --- | --- |
+| Senaryo / sorumlu / tarih | A, B, C, D, E veya F · kişi · saat ve saat dilimi |
+| Gösterim | Sunum öncesi gerçek koşu / prova / canlı revizyon |
+| Ortam | Frontend, backend ve AI commit'leri · model_id · run.mode |
+| Girdi | Tam prompt · referans dosyası (B: docs/demo/reference-dark.png) |
+| Kimlikler | project_id · run_id · base_version_id · version_id |
+| İlerleme | Başlangıç / bitiş · geçen süre · düzeltme turu sayısı |
+| Koşu / sürüm / build | Üç durum ayrı ayrı; hata varsa code + message |
+| Gereksinim kanıtı | R kimliği · beklenen · gözlenen · passed / failed / not_run / review_required · ekran/log bağlantısı |
+| Sayımlar | passed: … / failed: … / not_run: … / review_required: … |
+| Revizyon ve ZIP | Önce/sonra davranışı · değişen dosyalar · indirilen ZIP adı ve sürüm kimliği · temiz build sonucu |
+| Kabul kararı | Sonuç · açık bulgular · yeniden kontrol edecek kişi |
+
+Sunumdan önce doldurulacaklar: A ve B'nin hazır gerçek sürümleri, C'nin kullanılacak temel sürümü ve yedek prova kaydı. Sunum sırasında canlı C için yeni bir blok açın.

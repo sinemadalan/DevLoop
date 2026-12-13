@@ -391,3 +391,6 @@ header strong { font-weight:650; letter-spacing:-.035em; }
 .device-picker { max-width:100%; flex-wrap:wrap; }
 .device-picker button:hover:not([aria-pressed=true]) { background:#244045; }
 .history span,.version-caption { font-size:13px; line-height:1.5; }
+.run-elapsed time { margin-left: .45rem; font-variant-numeric: tabular-nums; color: #ffe2c8; }
+.run-failure { padding: .7rem; border: 1px solid #956657; border-radius: 7px; overflow-wrap: anywhere; }
+.run-failure code { display: block; margin-top: .5rem; color: #ffbc9d; }

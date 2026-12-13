@@ -3,7 +3,8 @@ import { createRoot } from "react-dom/client";
 import { Layers, Folder, FolderOpen, ArrowUp, LoaderCircle, ImagePlus, Plus, Activity } from "lucide-react";
 import { ApiError, createApi, type Project } from "./api/client";
 import { prepareSubmission } from "./api/submission";
-import { runTracker, type RunMode } from "./api/tracking";
+import { runTracker, type RunMode, type Run } from "./api/tracking";
+import {Elapsed, RunFailure} from "./RunDetails";
 import events from "../../contracts/fixtures/events.json";
 import { Versions } from "./Versions";
 import "./studio.css";
@@ -164,6 +165,13 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
   const [log, record] = useState<Pick<(typeof events)[number],"seq"|"status"|"round"|"timestamp"|"message">[]>([]);
   const [status, stage] = useState("");
   const [runMode, setRunMode] = useState<RunMode>();
+  const [start,setStart]=useState<number>();
+  const [end,setEnd]=useState<number|null>(null);
+  const [runError,setRunError]=useState<Run["error"]>(null);
+  function applyRun(r:Run) {
+    stage(r.status);setRound(r.round);setRunMode(r.mode);setRunError(r.error);
+    setStart(Date.parse(r.created_at));setEnd(r.finished_at ? Date.parse(r.finished_at) : null);
+  }
   const [round, setRound] = useState(0);
   const [error, fail] = useState<unknown>();
   const [busy, wait] = useState(false);
@@ -179,6 +187,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
         window.setTimeout(
           () => {
             stage(event.status);
+            if(["completed","failed","cancelled","interrupted"].includes(event.status)) setEnd(Date.now());
             setRound(event.round);
             record((old) => [...old, event]);
           },
@@ -190,9 +199,15 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
     runTracker(base, project.id)
       .watch(
         run,
-        (r) => {stage(r.status);setRound(r.round);setRunMode(r.mode)},
+        applyRun,
         (e) => {
           stage(e.status);
+          if(["completed","failed","cancelled","interrupted"].includes(e.status)){
+            setEnd(Date.parse(e.timestamp));
+            runTracker(base,project.id).get(run,controller.signal).then(r=>{
+              if(!controller.signal.aborted) applyRun(r);
+            }).catch(err=>{if(!controller.signal.aborted) fail(err)});
+          }
           setRound(e.round);
           record((old) => [...old, e]);
         },
@@ -220,6 +235,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
       });
       const id = mock ? crypto.randomUUID() : (await retry.current()).run_id;
       stage("queued");
+      setStart(Date.now());setEnd(null);setRunError(null);
       setRunMode(mock ? "mock" : undefined);
       setRound(0);
       record([]);
@@ -304,6 +320,8 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           <strong>{status ? statusLabel(status,t) : t("İstek bekleniyor", "Waiting for a request")}</strong>
           {status && <small>{round === 0 ? t("İlk üretim","Initial generation") : t("Düzeltme turu","Correction round")+" "+round}</small>}
         </div>
+        {start!==undefined && <Elapsed start={start} end={end} t={t}/>}
+        {runError && <RunFailure error={runError} t={t}/>}
         <ol className="timeline">
           {log.map((event, i) => (
             <li key={event.seq} className={event.status==="failed" ? "failed-step" : active && i===log.length-1 ? "active-step" : ""}>
@@ -319,11 +337,9 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
               try {
                 if (mock) {
                   setRun("");
+                  setEnd(Date.now());
                   stage("cancelled");
-                } else
-                  stage(
-                    (await runTracker(base, project.id).cancel(run)).status,
-                  );
+                } else applyRun(await runTracker(base, project.id).cancel(run));
               } catch (err) {
                 fail(err);
               }

@@ -3,6 +3,8 @@ import { httpClient, type Project } from './client.ts';
 type Status = NonNullable<Project['latest_run_status']>;
 export type RunMode = 'mock' | 'recorded' | 'real';
 export interface Run {
+  created_at: string;
+  finished_at: string | null;
   mode: RunMode;
   id: string;
   project_id: string;
@@ -30,6 +32,7 @@ export function runTracker(baseUrl: string, projectId: string, storage: Storage 
   const prefix = 'devloop:' + base + ':' + projectId + ':';
   const path = (id: string) => '/runs/' + encodeURIComponent(id);
   return {
+    get: (id: string, signal?: AbortSignal) => request<Run>(path(id), {signal}),
     activeRun: () => storage.getItem(prefix + 'active'),
     cancel: (id: string) => request<Run>(path(id) + '/cancel', { method: 'POST' }),
     async watch(id: string, onRun: (run: Run) => void, onProgress: (event: Progress) => void,
