@@ -9,6 +9,7 @@ interface GenerationInput {
 export function prepareSubmission(baseUrl: string, projectId: string, input: GenerationInput) {
   const prompt = input.prompt.trim();
   if (!prompt) throw new ApiError('EMPTY_PROMPT', 422);
+  if (Array.from(prompt).length > 8000) throw new ApiError('PROMPT_TOO_LONG', 422);
   const body = new FormData();
   body.set('prompt', prompt);
   if (input.image) {

@@ -35,6 +35,7 @@ export class ApiError extends Error {
   localize(locale: keyof typeof messages) {
     const inputErrors: Record<string, [string, string]> = {
       EMPTY_PROMPT: ['İsteğinizi yazın.', 'Enter a prompt.'],
+      PROMPT_TOO_LONG: ['İstek en fazla 8000 karakter olabilir.', 'Prompt must be at most 8000 characters.'],
       UNSUPPORTED_IMAGE: ['PNG, JPEG veya WebP görsel seçin.', 'Choose a PNG, JPEG or WebP image.'],
       IMAGE_TOO_LARGE: ['En fazla 5 MB boyutunda bir görsel seçin.', 'Choose an image up to 5 MB.'],
     };
