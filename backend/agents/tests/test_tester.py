@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 from backend.agents.errors import ProviderError, SchemaError
 from backend.agents.provider import GeminiProvider
 from backend.agents.runner import DRIVER, RunnerResult
-from backend.agents.tester import PNG_SIGNATURE, FrozenTestPlan, build_report, plan_tests
+from backend.agents.tester import PNG_SIGNATURE, TEST_PLAN_RESPONSE_SCHEMA, FrozenTestPlan, build_report, plan_tests
 from backend.app.engine.contract import RunContext, VersionSnapshot
 
 
@@ -33,6 +33,7 @@ class TesterTests(unittest.TestCase):
 
         request = self.provider.generate_json.call_args.kwargs
         self.assertEqual(request["image_path"], "reference.png")
+        self.assertEqual(request["response_json_schema"], TEST_PLAN_RESPONSE_SCHEMA)
         self.assertEqual(json.loads(request["prompt"]), {
             "request": self.ctx.prompt, "pages": self.spec["pages"],
             "requirements": self.spec["requirements"], "behavior": self.spec["behavior"],
@@ -60,6 +61,38 @@ class TesterTests(unittest.TestCase):
                 self.plan["checks"][0]["actions"] = actions
                 with self.assertRaisesRegex(SchemaError, message):
                     plan_tests(self.ctx, self.spec, self.provider)
+
+    def test_normalizes_compact_tester_actions_to_runner_contract(self):
+        actions = [
+            {"open": "#/discover"},
+            {"click": "nav a[href='#/discover']"},
+            {"fill": "input[aria-label='Search']", "value": "Music"},
+            {"select": "select[name='category']", "value": "Music"},
+            {"text": "main h1", "value": "Discover"},
+            {"press": "Tab"},
+            {"role": "button", "name": "Save"},
+            {"count": "article", "value": 2},
+            {"columns": ".event-grid", "value": 1},
+            {"reload": True},
+            {"no_overflow": True},
+        ]
+        self.plan["checks"][0]["actions"] = actions
+
+        normalized = plan_tests(self.ctx, self.spec, self.provider).snapshot()["checks"][0]["actions"]
+
+        self.assertEqual(normalized, [
+            {"type": "open", "route": "#/discover"},
+            {"type": "click", "selector": "nav a[href='#/discover']"},
+            {"type": "fill", "selector": "input[aria-label='Search']", "value": "Music"},
+            {"type": "select", "selector": "select[name='category']", "value": "Music"},
+            {"type": "text", "selector": "main h1", "value": "Discover"},
+            {"type": "press", "key": "Tab"},
+            {"type": "role", "role": "button", "name": "Save"},
+            {"type": "count", "selector": "article", "value": 2},
+            {"type": "columns", "selector": ".event-grid", "value": 1},
+            {"type": "reload"},
+            {"type": "no_overflow"},
+        ])
 
     def test_explicit_expectation_correction_is_recorded_in_the_report(self):
         original = FrozenTestPlan.from_plan(self.plan)

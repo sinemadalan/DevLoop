@@ -32,7 +32,7 @@ class GeminiProvider:
         if provider != "gemini":
             raise ProviderError("Unsupported MODEL_PROVIDER.")
         try:
-            timeout = int(os.environ.get("PROVIDER_TIMEOUT_SEC", "120"))
+            timeout = int(os.environ.get("PROVIDER_TIMEOUT_SEC", "300"))
         except ValueError:
             raise ProviderError("PROVIDER_TIMEOUT_SEC must be a positive integer.") from None
         return cls(
@@ -49,6 +49,7 @@ class GeminiProvider:
         validate: Callable[[JsonObject], T],
         image_path: str | Path | None = None,
         additional_images: Sequence[str | Path] = (),
+        response_json_schema: JsonObject | None = None,
     ) -> T:
         """Generate validated output, retrying once when model output fails validation."""
         parts: list[JsonObject] = [{"text": prompt}]
@@ -58,16 +59,24 @@ class GeminiProvider:
 
         instructions += "\nReturn exactly one JSON object and include every required field."
         try:
-            return validate(decode_json_object(self._request_text(instructions, parts)))
+            return validate(decode_json_object(self._request_text(instructions, parts, response_json_schema)))
         except SchemaError:
             instructions += "\nThe prior output was invalid. Generate a fresh response and verify its schema."
-            return validate(decode_json_object(self._request_text(instructions, parts)))
+            return validate(decode_json_object(self._request_text(instructions, parts, response_json_schema)))
 
-    def _request_text(self, instructions: str, parts: list[JsonObject]) -> str:
+    def _request_text(
+        self,
+        instructions: str,
+        parts: list[JsonObject],
+        response_json_schema: JsonObject | None = None,
+    ) -> str:
+        generation_config: JsonObject = {"responseMimeType": "application/json"}
+        if response_json_schema is not None:
+            generation_config["responseJsonSchema"] = response_json_schema
         payload = {
             "systemInstruction": {"parts": [{"text": instructions}]},
             "contents": [{"role": "user", "parts": parts}],
-            "generationConfig": {"responseMimeType": "application/json"},
+            "generationConfig": generation_config,
         }
         headers = {"x-goog-api-key": self._api_key, "Content-Type": "application/json"}
         path = f"/v1beta/models/{quote(self.model_id, safe='')}:generateContent"

@@ -25,9 +25,97 @@ ACTION_STRINGS = {
     **dict.fromkeys(("click", "visible", "focus", "no_overlap", "count", "columns"), ("selector",)),
     **dict.fromkeys(("fill", "select", "text"), ("selector", "value")),
 }
+NO_ARGUMENT_ACTIONS = {"reload", "no_overflow"}
+ACTION_RESPONSE_SCHEMA = {
+    "oneOf": [
+        {
+            "type": "object",
+            "properties": {
+                "type": {"type": "string", "enum": [kind]},
+                **{
+                    field: {
+                        "type": "integer" if field == "value" and kind in ("count", "columns") else "string"
+                    }
+                    for field in fields
+                },
+            },
+            "required": ["type", *fields],
+            "additionalProperties": False,
+        }
+        for kind, fields in ACTION_STRINGS.items()
+    ],
+}
+TEST_PLAN_RESPONSE_SCHEMA: JsonObject = {
+    "type": "object",
+    "properties": {
+        "checks": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "Canonical lowercase UUID4."},
+                    "requirement_id": {"type": "string"},
+                    "preconditions": {"type": "array", "items": {"type": "string"}},
+                    "steps": {"type": "array", "items": {"type": "string"}},
+                    "expected": {"type": "string"},
+                    "method": {"type": "string", "enum": ["browser", "visual_review"]},
+                    "mandatory": {"type": "boolean"},
+                    "severity": {"type": "string", "enum": ["blocker", "major", "minor"]},
+                    "viewport": {"type": "string", "enum": ["mobile", "desktop"]},
+                    "actions": {"type": "array", "items": ACTION_RESPONSE_SCHEMA},
+                },
+                "required": [
+                    "id", "requirement_id", "preconditions", "steps", "expected", "method",
+                    "mandatory", "severity", "viewport", "actions",
+                ],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["checks"],
+    "additionalProperties": False,
+}
 PREVIEW_ROUTE = re.compile(r"#?/(?!/)[^\s\\]*")
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
 MAX_REFERENCE_BYTES = 12 * 1024 * 1024
+
+
+def _normalize_action(action: object) -> object:
+    if not isinstance(action, dict) or "type" in action:
+        return action
+    kinds = [kind for kind in ACTION_STRINGS if kind in action]
+    if len(kinds) != 1:
+        return action
+
+    kind = kinds[0]
+    value = action[kind]
+    if kind in NO_ARGUMENT_ACTIONS:
+        return {key: item for key, item in action.items() if key != kind} | {"type": kind}
+
+    normalized = {key: item for key, item in action.items() if key != kind}
+    if isinstance(value, dict):
+        normalized = value | normalized
+    else:
+        fields = ACTION_STRINGS[kind]
+        if fields:
+            normalized.setdefault(fields[0], value)
+    normalized["type"] = kind
+    return normalized
+
+
+def _normalize_plan_actions(plan: JsonObject) -> JsonObject:
+    """Accept compact single-key model actions and convert them to the runner contract."""
+    if not isinstance(plan, dict) or not isinstance(plan.get("checks"), list):
+        return plan
+    normalized = dict(plan)
+    checks = []
+    for check in plan["checks"]:
+        if isinstance(check, dict) and isinstance(check.get("actions"), list):
+            check = dict(check)
+            check["actions"] = [_normalize_action(action) for action in check["actions"]]
+        checks.append(check)
+    normalized["checks"] = checks
+    return normalized
 
 
 def _validate_actions(check: JsonObject) -> None:
@@ -65,6 +153,7 @@ class FrozenTestPlan:
 
     @classmethod
     def from_plan(cls, plan: JsonObject) -> FrozenTestPlan:
+        plan = _normalize_plan_actions(plan)
         for check in validate_test_plan(plan)["checks"]:
             _validate_actions(check)
         return cls(json.dumps(plan, ensure_ascii=False))
@@ -119,6 +208,7 @@ def plan_tests(ctx: RunContext, design_spec: JsonObject, provider: GeminiProvide
         instructions=TESTER_INSTRUCTIONS,
         prompt=json.dumps(prompt, ensure_ascii=False),
         image_path=ctx.image_path,
+        response_json_schema=TEST_PLAN_RESPONSE_SCHEMA,
         validate=validate,
     )
 

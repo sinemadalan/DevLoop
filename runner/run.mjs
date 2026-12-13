@@ -84,10 +84,15 @@ async function run(plan) {
       report.checks = browser.checks
       report.findings.push(...browser.findings)
       report.artifacts.push(...browser.artifacts)
-    } catch {
+    } catch (error) {
       const reason = 'Playwright could not complete the isolated browser run.'
-      report.checks = notRun(plan, reason)
-      report.findings.push(reason)
+      const detail = (error instanceof Error ? `${error.name}: ${error.message}` : String(error)).slice(0, 8000)
+      const diagnostic = detail ? `${reason} ${detail}` : reason
+      const filename = 'browser-error.txt'
+      writeFileSync(join(evidence, filename), diagnostic)
+      report.checks = notRun(plan, reason).map((check) => ({ ...check, files: [filename] }))
+      report.findings.push(diagnostic)
+      report.artifacts.push(filename)
     }
     return report
   } finally {
