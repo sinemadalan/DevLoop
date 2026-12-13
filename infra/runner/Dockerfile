@@ -9,11 +9,12 @@ RUN set -eu; \
     if [ -f /tmp/devloop-template/package.json ] || [ -f /tmp/devloop-template/package-lock.json ]; then \
       cp /tmp/devloop-template/package.json /tmp/devloop-template/package-lock.json ./; \
     fi; \
-    npm ci --include=dev; \
+    npm ci --include=dev --cache /opt/devloop-npm-cache; \
     if ! node -e 'if (require("@playwright/test/package.json").version !== "1.66.0") process.exit(1)'; then \
       npm install --no-save --package-lock=false @playwright/test@1.66.0; \
     fi; \
     npm ci --prefix /tmp/devloop-fixture --cache /opt/devloop-npm-cache --no-audit --no-fund; \
+    chmod -R a+rX /opt/devloop-npm-cache; \
     rm -rf /tmp/devloop-template /tmp/devloop-fixture; \
     ln -s /opt/template/node_modules /node_modules; \
     ln -s /tmp /opt/template/node_modules/.vite-temp; \

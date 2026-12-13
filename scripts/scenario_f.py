@@ -1,3 +1,4 @@
+from argparse import ArgumentParser
 from contextlib import contextmanager
 from io import BytesIO
 import json
@@ -102,10 +103,21 @@ def fixture_export(root: Path) -> tuple[dict, bytes]:
         require(state["mode"] == "recorded", "Run recorded modunda değil.")
         version = state["latest_version_id"]
         zip_response = client.get(f"/versions/{version}/export").raise_for_status()
-        return state, zip_response.content
+        return {"version_id": version}, zip_response.content
 
 
-def verify_and_extract(archive_bytes: bytes, workspace: Path, version_id: str) -> None:
+def passed_version_export(version_id: str) -> tuple[dict, bytes]:
+    with httpx.Client(base_url="http://localhost:8000") as client:
+        report = client.get(f"/versions/{version_id}/report").raise_for_status().json()
+        require(report["mode"] == "real" and bool(report["model_id"]), "Gerçek model raporu bulunamadı.")
+        archive = client.get(f"/versions/{version_id}/export").raise_for_status()
+    print(f"[F] export HTTP {archive.status_code} {len(archive.content)} bayt")
+    return {
+        "version_id": version_id, "status": "passed", "mode": "real", "model_id": report["model_id"],
+    }, archive.content
+
+
+def verify_and_extract(archive_bytes: bytes, workspace: Path, expected_manifest: dict) -> None:
     with ZipFile(BytesIO(archive_bytes)) as archive:
         names = archive.namelist()
         for name in names:
@@ -113,14 +125,19 @@ def verify_and_extract(archive_bytes: bytes, workspace: Path, version_id: str) -
             require(not path.is_absolute() and ".." not in path.parts and "\\" not in name and ":" not in name,
                     f"Geçersiz ZIP yolu: {name}")
             require(all(part.casefold() != "node_modules" and not part.casefold().startswith(".env")
+                        and not part.casefold().endswith((".pem", ".key"))
                         for part in path.parts), f"ZIP içinde yasak dosya: {name}")
         manifest = json.loads(archive.read("DEVLOOP_VERSION.json"))
-        require(manifest["version_id"] == version_id, "Manifest version_id run ile eşleşmiyor.")
-        print(f"[F] manifest version_id={manifest['version_id']} eşleşti; node_modules ve .env yok.")
+        for field, expected in expected_manifest.items():
+            require(manifest.get(field) == expected, f"Manifest {field} API ile eşleşmiyor.")
+        print(f"[F] manifest {json.dumps(expected_manifest)} eşleşti; node_modules, .env, .pem ve .key yok.")
         archive.extractall(workspace)
 
 
 def main() -> int:
+    parser = ArgumentParser()
+    parser.add_argument("--version-id", help="Yerel API'deki mevcut, gerçek ve passed bir sürümü doğrula.")
+    args = parser.parse_args()
     if not docker_running():
         print("F SKIP — Docker çalışmıyor.")
         return 0
@@ -128,18 +145,19 @@ def main() -> int:
     require(sandbox.available(), "devloop-runner:dev bulunamadı. Önce ./infra/runner/build.sh çalıştır.")
     with TemporaryDirectory(prefix="devloop-scenario-f-") as directory:
         root = Path(directory)
-        state, archive = fixture_export(root)
+        manifest, archive = passed_version_export(args.version_id) if args.version_id else fixture_export(root)
         workspace = root / "export"
         workspace.mkdir(mode=0o777)
         workspace.chmod(0o777)
-        verify_and_extract(archive, workspace, state["latest_version_id"])
+        verify_and_extract(archive, workspace, manifest)
 
         result = sandbox.run(
             str(workspace),
             ["sh", "-ec", "trap 'chmod -R a+rwX /work/node_modules /work/dist 2>/dev/null || :' EXIT; "
-             "cp -R /opt/devloop-npm-cache /tmp/devloop-npm-cache; "
-             "npm ci --offline --no-audit --no-fund; npm run build"],
-            timeout_sec=60, env={"npm_config_cache": "/tmp/devloop-npm-cache"},
+             'npm_cache=$(mktemp -d /tmp/devloop-npm-cache.XXXXXX); '
+             'cp -R /opt/devloop-npm-cache/. "$npm_cache/"; '
+             'npm ci --offline --cache "$npm_cache" --no-audit --no-fund; npm run build'],
+            timeout_sec=60,
         )
         print(result.stdout)
         if result.stderr:
