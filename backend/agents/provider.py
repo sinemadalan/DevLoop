@@ -18,6 +18,7 @@ from .schemas import JsonObject, decode_json_object
 T = TypeVar("T")
 RETRYABLE_HTTP_STATUSES = {429, 503}
 RETRY_DELAYS_SEC = (5, 15)
+MAX_RETRY_AFTER_SEC = 60.0
 
 
 class GeminiProvider:
@@ -142,13 +143,13 @@ def _retry_after_seconds(response, fallback: int) -> float:
     if not isinstance(value, str) or not value.strip():
         return float(fallback)
     try:
-        return max(0.0, float(value.strip()))
+        return min(MAX_RETRY_AFTER_SEC, max(0.0, float(value.strip())))
     except ValueError:
         try:
             retry_at = parsedate_to_datetime(value)
             if retry_at.tzinfo is None:
                 retry_at = retry_at.replace(tzinfo=timezone.utc)
-            return max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds())
+            return min(MAX_RETRY_AFTER_SEC, max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds()))
         except (TypeError, ValueError, OverflowError):
             return float(fallback)
 

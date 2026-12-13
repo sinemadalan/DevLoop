@@ -14,7 +14,10 @@ const events = [
 
 const categories = ['Tümü', ...events.map(event => event.category)];
 const mount = window.location.pathname.match(/^\/v\/[^/]+/)?.[0] ?? '';
-const readRoute = () => window.location.pathname.slice(mount.length) || '/';
+const readRoute = () => {
+  if (window.location.hash.startsWith('#/')) return window.location.hash.slice(1);
+  return window.location.pathname.slice(mount.length) || '/';
+};
 
 function loadFavorites(): string[] {
   try {
@@ -31,16 +34,24 @@ function App() {
   const [favorites, setFavorites] = useState(loadFavorites);
 
   useEffect(() => {
-    const onPopState = () => setRoute(readRoute());
-    window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
+    const sync = () => setRoute(readRoute());
+    window.addEventListener('popstate', sync);
+    window.addEventListener('hashchange', sync);
+    return () => {
+      window.removeEventListener('popstate', sync);
+      window.removeEventListener('hashchange', sync);
+    };
   }, []);
 
   function link(path: string, label: ReactNode) {
     function navigate(event: MouseEvent<HTMLAnchorElement>) {
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
-      window.history.pushState(null, '', mount + path);
+      try {
+        window.history.pushState(null, '', mount + path);
+      } catch {
+        window.location.hash = '#' + path;
+      }
       setRoute(path);
     }
     return <a href={mount + path} onClick={navigate} aria-current={route === path ? 'page' : undefined}>{label}</a>;

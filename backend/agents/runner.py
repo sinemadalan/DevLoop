@@ -55,6 +55,8 @@ def run_checks(
     validate_snapshot(files)
 
     attempt = Path(mkdtemp(prefix="runner-", dir=workdir))
+    # Container runs as unprivileged UID 10001:10001; allow traversal/output creation on Linux hosts.
+    attempt.chmod(0o777)
     project = attempt / "project"
     for name, content in files.items():
         path = project / name
@@ -65,6 +67,10 @@ def run_checks(
     for name in ("run.mjs", "browser.mjs"):
         copyfile(DRIVER / name, driver / name)
     (driver / "test-plan.json").write_text(json.dumps(test_plan), encoding="utf-8")
+    for root_dir in (project, driver):
+        root_dir.chmod(0o755)
+        for entry in root_dir.rglob("*"):
+            entry.chmod(0o755 if entry.is_dir() else 0o644)
 
     execution = sandbox.run(str(attempt), ["node", "driver/run.mjs"], timeout_sec, env={})
     if execution.timed_out:

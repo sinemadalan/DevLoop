@@ -193,3 +193,16 @@ class GeminiProviderTests(unittest.TestCase):
             provider = GeminiProvider.from_env()
 
         self.assertEqual(provider.timeout_sec, 300)
+
+    def test_caps_oversized_retry_after_header(self):
+        from backend.agents.provider import MAX_RETRY_AFTER_SEC, _retry_after_seconds
+
+        class _Headers:
+            def __init__(self, value):
+                self._value = value
+            def getheader(self, _name):
+                return self._value
+
+        self.assertEqual(_retry_after_seconds(_Headers("3600"), 5), MAX_RETRY_AFTER_SEC)
+        self.assertEqual(_retry_after_seconds(_Headers("12"), 5), 12.0)
+        self.assertEqual(_retry_after_seconds(_Headers("-3"), 5), 0.0)
