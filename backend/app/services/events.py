@@ -1,6 +1,6 @@
 from sqlite3 import SQLITE_CONSTRAINT_UNIQUE
 
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -39,10 +39,14 @@ def emit(
     for attempt in range(4):
         try:
             with session.begin_nested():
-                seq = session.scalar(
-                    select(func.coalesce(func.max(Event.seq), 0) + 1)
-                    .where(Event.run_id == run_id)
+                previous = session.scalar(
+                    select(Event).where(Event.run_id == run_id).order_by(Event.seq.desc()).limit(1)
                 )
+                if previous is not None and (previous.status, previous.round, previous.message) == (
+                    status, round, message,
+                ):
+                    return None
+                seq = previous.seq + 1 if previous is not None else 1
                 timestamp = utc_now()
                 event = Event(
                     run_id=run_id,

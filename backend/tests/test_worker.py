@@ -1,4 +1,5 @@
 import asyncio
+from datetime import UTC, datetime
 import os
 from time import sleep
 
@@ -111,7 +112,7 @@ async def test_worker_restart_marks_active_run_interrupted(client, queued_run, s
     run = await _run_state(client, queued_run)
     assert run["status"] == "interrupted" and run["error"]["code"] == "INTERRUPTED"
     assert run["finished_at"] is not None
-    assert [e.status for e in _event_rows(session_factory, queued_run)] == ["queued", "planning", "interrupted"]
+    assert [e.status for e in _event_rows(session_factory, queued_run)] == ["queued", "interrupted"]
 
 
 def _early_exit(_settings, _run_id, _runner):
@@ -133,7 +134,8 @@ async def test_concurrent_claims_pick_the_queued_run_once(queued_run, session_fa
     assert results.count(queued_run) == 1 and results.count(None) == 1
     with session_factory() as session:
         run = session.get(Run, queued_run)
-        assert run.started_at is not None and run.heartbeat_at is not None
+        assert run.started_at is not None and run.heartbeat_at is None
+    assert [e.status for e in _event_rows(session_factory, queued_run)] == ["queued"]
 
 
 class _AvailableSandbox:
@@ -222,3 +224,22 @@ def run_pipeline(context, ports, runner):
             assert report["build"]["status"] == "not_run"
             assert report["checks"][0]["status"] == "not_run"
         assert _event_rows(session_factory, run_id)[-1].level == "error"
+
+
+async def test_worker_emits_planning_after_silent_child(client, queued_run, session_factory, settings, monkeypatch):
+    monkeypatch.setattr(worker, "run_child", _unresponsive_child)
+    monkeypatch.setattr(worker, "CANCEL_GRACE_SECONDS", 0.1)
+    monkeypatch.setattr(worker, "POLL_SECONDS", 0.1)
+    run = asyncio.create_task(asyncio.to_thread(worker.run_once, session_factory, settings))
+    try:
+        async with asyncio.timeout(9):
+            while len(_event_rows(session_factory, queued_run)) == 1:
+                await asyncio.sleep(0.05)
+        events = _event_rows(session_factory, queued_run)
+        assert [event.status for event in events] == ["queued", "planning"]
+        state = await _run_state(client, queued_run)
+        started = datetime.fromisoformat(state["started_at"]).astimezone(UTC).replace(tzinfo=None)
+        assert (events[-1].timestamp - started).total_seconds() >= 5
+    finally:
+        await client.post(f"/runs/{queued_run}/cancel")
+        await run

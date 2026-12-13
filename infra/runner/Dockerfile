@@ -3,6 +3,7 @@ FROM mcr.microsoft.com/playwright:v1.66.0-jammy@sha256:41b22a30d6840075a1293dca2
 WORKDIR /opt/template
 COPY infra/runner/fallback/package.json infra/runner/fallback/package-lock.json ./
 COPY templates/react-app/ /tmp/devloop-template/
+COPY backend/app/engine/fixtures/event-discovery/package*.json /tmp/devloop-fixture/
 
 RUN set -eu; \
     if [ -f /tmp/devloop-template/package.json ] || [ -f /tmp/devloop-template/package-lock.json ]; then \
@@ -12,7 +13,8 @@ RUN set -eu; \
     if ! node -e 'if (require("@playwright/test/package.json").version !== "1.66.0") process.exit(1)'; then \
       npm install --no-save --package-lock=false @playwright/test@1.66.0; \
     fi; \
-    rm -rf /tmp/devloop-template; \
+    npm ci --prefix /tmp/devloop-fixture --cache /opt/devloop-npm-cache --no-audit --no-fund; \
+    rm -rf /tmp/devloop-template /tmp/devloop-fixture; \
     ln -s /opt/template/node_modules /node_modules; \
     ln -s /tmp /opt/template/node_modules/.vite-temp; \
     groupadd --gid 10001 devloop; \

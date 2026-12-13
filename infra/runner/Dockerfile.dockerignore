@@ -10,3 +10,10 @@
 !templates/react-app/.gitkeep
 !templates/react-app/package.json
 !templates/react-app/package-lock.json
+!backend/
+!backend/app/
+!backend/app/engine/
+!backend/app/engine/fixtures/
+!backend/app/engine/fixtures/event-discovery/
+!backend/app/engine/fixtures/event-discovery/package.json
+!backend/app/engine/fixtures/event-discovery/package-lock.json

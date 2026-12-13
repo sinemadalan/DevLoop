@@ -96,7 +96,7 @@ def create_app(settings: Settings | None = None, *, runner: Sandbox | None = Non
     def health() -> Health:
         return Health(
             status="ok",
-            pipeline_mode=config.pipeline_mode,
+            pipeline_mode="fake" if config.pipeline_mode == "fake" else "real",
             isolation_available=sandbox.available(),
         )
 

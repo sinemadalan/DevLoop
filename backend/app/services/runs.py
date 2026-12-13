@@ -78,8 +78,9 @@ def persist_run(
             session.flush()
             run = Run(
                 request_id=run_request.id, project_id=project_id, status="queued", round=0,
-                mode="mock" if settings.pipeline_mode == "fake" else "real",
-                model_id=settings.model_id, created_at=now,
+                mode={"fake": "mock", "fixture": "recorded", "real": "real"}[settings.pipeline_mode],
+                model_id=None if settings.pipeline_mode == "fixture" else settings.model_id,
+                created_at=now,
             )
             session.add(run)
             session.flush()

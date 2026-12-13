@@ -66,3 +66,13 @@ async def test_parallel_event_writes_have_contiguous_sequences(queued_run, sessi
 
     sequences = await asyncio.gather(*(asyncio.to_thread(append_event, index) for index in range(12)))
     assert sorted(sequences) == list(range(2, 14))
+
+
+async def test_consecutive_duplicate_events_are_suppressed(queued_run, session_factory):
+    with session_factory.begin() as session:
+        first = emit(session, queued_run, "planning", 0, "planning")
+        duplicate = emit(session, queued_run, "planning", 0, "planning", level="warn")
+        other = emit(session, queued_run, "planning", 0, "other")
+        resumed = emit(session, queued_run, "planning", 0, "planning")
+    assert duplicate is None
+    assert [first.seq, other.seq, resumed.seq] == [2, 3, 4]

@@ -10,8 +10,9 @@ from .config import Settings
 from .db import begin_immediate, build_engine, init_db
 from .engine.contract import EventLevel, RunContext, RunOutcome, Sandbox
 from .engine.fake_pipeline import FakePipeline
+from .engine.fixture_pipeline import FixturePipeline
 from .engine.sandbox import UnavailableSandbox
-from .models import Run, RunRequest, Version, utc_now
+from .models import Event, Run, RunRequest, Version, utc_now
 from .ports import DbPorts, TerminalEvent, cleanup_run_workspace
 from .sandbox import DockerSandbox
 from .schemas import TERMINAL_RUN_STATUSES, RunError
@@ -23,6 +24,7 @@ logger = logging.getLogger(__name__)
 ACTIVE_STATUSES = ("planning", "coding", "testing", "correcting")
 POLL_SECONDS = 1
 CANCEL_GRACE_SECONDS = 5
+PLANNING_EVENT_DELAY_SECONDS = 5
 
 
 def claim_next(session_factory: sessionmaker[Session]) -> str | None:
@@ -32,15 +34,21 @@ def claim_next(session_factory: sessionmaker[Session]) -> str | None:
             select(Run.id).where(Run.status == "queued")
             .order_by(Run.created_at, Run.id).limit(1).scalar_subquery()
         )
-        now = utc_now()
-        run_id = session.scalar(
+        return session.scalar(
             update(Run).where(Run.id == candidate, Run.status == "queued")
-            .values(started_at=now, heartbeat_at=now)
+            .values(status="planning", started_at=utc_now())
             .returning(Run.id)
         )
-        if run_id is not None:
-            emit(session, run_id, "planning", 0, "planning")
-        return run_id
+
+
+def _emit_planning_if_silent(session_factory: sessionmaker[Session], run_id: str) -> None:
+    with session_factory.begin() as session:
+        begin_immediate(session)
+        run = session.get(Run, run_id)
+        if run is not None and run.status == "planning" and not session.scalar(
+            select(Event.id).where(Event.run_id == run_id, Event.seq > 1).limit(1)
+        ):
+            emit(session, run_id, "planning", run.round, "planning")
 
 
 def _finish(
@@ -110,9 +118,11 @@ def recover_interrupted(session_factory: sessionmaker[Session], settings: Settin
         runs = list(session.scalars(select(Run).where(Run.status.in_(ACTIVE_STATUSES))))
         for run in runs:
             _finish(session, run, "interrupted", interrupted.message, error=interrupted)
-        run_ids = [run.id for run in runs]
+        run_ids = [(run.id, run.mode) for run in runs]
     with session_factory() as session:
-        for run_id in run_ids:
+        for run_id, mode in run_ids:
+            if mode != "mock":
+                DockerSandbox(run_id).kill_run()
             cleanup_run_workspace(session, settings.data_dir, run_id)
     return len(run_ids)
 
@@ -143,6 +153,8 @@ def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) ->
         )
         if mode == "mock":
             pipeline = FakePipeline().run_pipeline
+        elif mode == "recorded":
+            pipeline = FixturePipeline(settings.data_dir, settings.run_timeout_sec).run_pipeline
         else:
             try:
                 from agents.pipeline import run_pipeline as pipeline
@@ -154,6 +166,9 @@ def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) ->
                 return
 
         outcome = pipeline(context, ports, sandbox)
+        parent = multiprocessing.parent_process()
+        if parent is not None and not parent.is_alive():
+            return
         error = RunError.model_validate(outcome.error) if outcome.error is not None else None
         with session_factory.begin() as session:
             begin_immediate(session)
@@ -165,8 +180,10 @@ def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) ->
                 )
     except Exception:
         logger.exception("Pipeline failed for run %s", run_id)
-        message = "Pipeline exited unexpectedly."
-        _finish_worker_error(session_factory, run_id, "failed", message, RunError(code="INTERNAL", message=message))
+        parent = multiprocessing.parent_process()
+        if parent is None or parent.is_alive():
+            message = "Pipeline exited unexpectedly."
+            _finish_worker_error(session_factory, run_id, "failed", message, RunError(code="INTERNAL", message=message))
     finally:
         engine.dispose()
 
@@ -201,10 +218,11 @@ def run_once(
 
     if runner is None:
         with session_factory() as session:
-            if session.get(Run, run_id).mode == "real":
+            if session.get(Run, run_id).mode != "mock":
                 runner = DockerSandbox(run_id)
     process = multiprocessing.get_context("spawn").Process(target=run_child, args=(settings, run_id, runner))
     started = monotonic()
+    planning_checked = False
     cancel_deadline = None
     try:
         process.start()
@@ -218,6 +236,9 @@ def run_once(
                 break
 
             now = monotonic()
+            if not planning_checked and now - started >= PLANNING_EVENT_DELAY_SECONDS:
+                _emit_planning_if_silent(session_factory, run_id)
+                planning_checked = True
             if _heartbeat(session_factory, run_id):
                 if cancel_deadline is None:
                     cancel_deadline = now + CANCEL_GRACE_SECONDS
