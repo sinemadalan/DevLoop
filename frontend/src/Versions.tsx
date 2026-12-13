@@ -268,7 +268,9 @@ export function Versions({
               <div className={reference ? "comparison" : ""}>
               {reference && <figure><figcaption>{t("Seçilen referans","Selected reference")}</figcaption><img src={reference} alt={t("Referans görsel","Reference image")}/></figure>}
               <div className={"preview " + (mobile ? "mobile" : "")}>
-                {mock ? (
+                {version.preview_available !== true ? (
+                  <p role="status">{t("Önizleme hazırlanıyor", "Preparing preview")}</p>
+                ) : mock ? (
                   <Demo t={t} />
                 ) : (
                   <iframe
