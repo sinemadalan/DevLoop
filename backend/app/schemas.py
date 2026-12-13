@@ -14,6 +14,8 @@ from pydantic import (
     StringConstraints,
 )
 
+from .engine.contract import EventLevel
+
 
 def as_utc(value: datetime) -> datetime:
     # SQLite returns UTC timestamps without a timezone.
@@ -24,6 +26,8 @@ def as_utc(value: datetime) -> datetime:
 
 UtcTimestamp = Annotated[datetime, AfterValidator(as_utc)]
 RoundNumber = Annotated[int, Field(ge=0, le=3)]
+RunMode = Literal["real", "mock", "recorded"]
+TestPlan = dict[str, JsonValue]
 
 
 class RunStatus(StrEnum):
@@ -93,6 +97,8 @@ class ErrorResponse(BaseModel):
 
 class Health(BaseModel):
     status: Literal["ok"]
+    pipeline_mode: Literal["fake", "real"]
+    isolation_available: bool
 
 
 class ProjectCreate(BaseModel):
@@ -136,7 +142,7 @@ class Run(BaseModel):
     reference_url: str | None
     error: RunError | None
     model_id: str | None
-    mode: Literal["real", "mock", "recorded"]
+    mode: RunMode
     created_at: UtcTimestamp
     started_at: UtcTimestamp | None
     finished_at: UtcTimestamp | None
@@ -152,6 +158,7 @@ class Event(BaseModel):
     round: RoundNumber
     message: str
     version_id: UUID4 | None
+    level: EventLevel
 
 
 class Version(BaseModel):
@@ -163,6 +170,8 @@ class Version(BaseModel):
     status: VersionStatus
     summary: str
     created_at: UtcTimestamp
+    round: RoundNumber
+    preview_available: bool
 
 
 class VersionList(BaseModel):
@@ -181,6 +190,12 @@ class VersionFileList(BaseModel):
 class VersionFile(BaseModel):
     path: str
     content: str
+
+
+class VersionBinaryFile(BaseModel):
+    path: str
+    content: None
+    binary: Literal[True]
 
 
 class FileChange(BaseModel):
@@ -245,6 +260,14 @@ class DesignSpec(BaseModel):
     file_plan: list[str]
 
 
+class ExpectationChange(BaseModel):
+    check_id: UUID4
+    requirement_id: str
+    original_expected: str
+    new_expected: str
+    reason: str
+
+
 class Report(BaseModel):
     version_id: UUID4
     round: RoundNumber
@@ -254,3 +277,8 @@ class Report(BaseModel):
     findings: list[str]
     artifacts: list[Artifact]
     design_spec: DesignSpec
+    test_plan: TestPlan
+    expectation_changes: list[ExpectationChange]
+    model_id: str | None
+    mode: RunMode
+    fix_rounds: RoundNumber

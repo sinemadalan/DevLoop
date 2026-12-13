@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import PositiveInt, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     model_api_key: SecretStr | None = None
     run_timeout_sec: PositiveInt = 900
     provider_timeout_sec: PositiveInt = 120
-    pipeline_mode: str = "fake"
+    pipeline_mode: Literal["fake", "real"] = "fake"
 
     @field_validator("data_dir")
     @classmethod

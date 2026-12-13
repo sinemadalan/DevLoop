@@ -4,6 +4,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from ..engine.contract import EventLevel
 from ..models import Event, Project, Run, utc_now
 from ..schemas import TERMINAL_RUN_STATUSES, RunStatus
 
@@ -15,11 +16,14 @@ def emit(
     round: int,
     message: str,
     version_id: str | None = None,
+    level: EventLevel = "info",
 ) -> Event | None:
     """Append progress and update the run in the caller's transaction."""
     status = RunStatus(status)
     if not 0 <= round <= 3:
         raise ValueError("Round must be between 0 and 3.")
+    if level not in ("info", "warn", "error"):
+        raise ValueError("Invalid event level.")
 
     # Acquire the write lock before reading the current sequence. SQLite holds
     # it until the surrounding transaction commits.
@@ -48,6 +52,7 @@ def emit(
                     round=round,
                     message=message,
                     version_id=version_id,
+                    level=level,
                 )
                 session.add(event)
                 session.flush()

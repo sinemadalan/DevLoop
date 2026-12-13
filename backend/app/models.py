@@ -82,11 +82,13 @@ class Version(Base):
     run_id: Mapped[str] = mapped_column(ForeignKey("runs.id"), index=True)
     project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"))
     number: Mapped[int]
+    round: Mapped[int] = mapped_column(Integer, server_default="0")
     base_version_id: Mapped[str | None] = mapped_column(ForeignKey("versions.id"), index=True)
     summary: Mapped[str] = mapped_column(Text)
     source_dir: Mapped[str]
     status: Mapped[str]
     plan_json: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
+    meta_json: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     diff_json: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
     created_at: Mapped[datetime] = mapped_column(default=utc_now)
 
@@ -131,4 +133,5 @@ class Event(Base):
     status: Mapped[str]
     round: Mapped[int]
     message: Mapped[str] = mapped_column(Text)
+    level: Mapped[str] = mapped_column(String(5), server_default="info")
     version_id: Mapped[str | None] = mapped_column(ForeignKey("versions.id"), index=True)

@@ -11,6 +11,8 @@ from starlette.exceptions import HTTPException
 from .api import projects, runs, versions
 from .config import Settings
 from .db import build_engine, init_db
+from .engine.contract import Sandbox
+from .engine.sandbox import UnavailableSandbox
 from .schemas import ErrorDetail, ErrorResponse, Health
 
 
@@ -59,8 +61,9 @@ async def server_error(_request: Request, _exc: Exception) -> JSONResponse:
     return JSONResponse(status_code=500, content=ErrorResponse(error=error).model_dump(mode="json"))
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(settings: Settings | None = None, *, runner: Sandbox | None = None) -> FastAPI:
     config = settings if settings is not None else Settings()
+    sandbox = runner if runner is not None else UnavailableSandbox()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -91,7 +94,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health", tags=["health"])
     def health() -> Health:
-        return Health(status="ok")
+        return Health(
+            status="ok",
+            pipeline_mode=config.pipeline_mode,
+            isolation_available=sandbox.available(),
+        )
 
     app.include_router(projects.router)
     app.include_router(runs.router)

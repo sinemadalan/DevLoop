@@ -38,7 +38,7 @@ async def client(tmp_path):
 async def test_health(client):
     response = await client.get("/health")
     assert response.status_code == 200
-    assert response.json() == {"status": "ok"}
+    assert response.json() == {"status": "ok", "pipeline_mode": "fake", "isolation_available": False}
 
 
 async def test_create_project(client):

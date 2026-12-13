@@ -8,10 +8,11 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from .config import Settings
 from .db import begin_immediate, build_engine, init_db
-from .engine.contract import RunContext, RunOutcome
+from .engine.contract import EventLevel, RunContext, RunOutcome, Sandbox
 from .engine.fake_pipeline import FakePipeline
+from .engine.sandbox import UnavailableSandbox
 from .models import Run, RunRequest, Version, utc_now
-from .ports import DbPorts, cleanup_run_workspace
+from .ports import DbPorts, TerminalEvent, cleanup_run_workspace
 from .schemas import TERMINAL_RUN_STATUSES, RunError
 from .services.events import emit
 from .services.runs import reference_path, version_ids
@@ -48,7 +49,7 @@ def _finish(
     message: str,
     *,
     outcome: RunOutcome | None = None,
-    terminal_event: tuple[str, int, str, str | None] | None = None,
+    terminal_event: TerminalEvent | None = None,
     error: RunError | None = None,
 ) -> None:
     if run.status in TERMINAL_RUN_STATUSES:
@@ -70,8 +71,9 @@ def _finish(
         latest, successful = version_ids(session, run.id)
 
     version_id = latest
+    level: EventLevel = "error" if error is not None else "info"
     if terminal_event is not None and terminal_event[0] == status:
-        _, round_number, message, event_version = terminal_event
+        _, round_number, message, event_version, level = terminal_event
         if event_version is not None:
             version = session.get(Version, event_version)
             if version is None or version.run_id != run.id:
@@ -83,7 +85,7 @@ def _finish(
     run.error_code = error.code if error is not None else None
     run.error_message = error.message if error is not None else None
     run.finished_at = utc_now()
-    emit(session, run.id, status, round_number, message, version_id)
+    emit(session, run.id, status, round_number, message, version_id, level)
 
 
 def _finish_worker_error(
@@ -114,9 +116,10 @@ def recover_interrupted(session_factory: sessionmaker[Session], settings: Settin
     return len(run_ids)
 
 
-def run_child(settings: Settings, run_id: str) -> None:
+def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) -> None:
     engine = build_engine(settings.database_url)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+    sandbox = runner if runner is not None else UnavailableSandbox()
     try:
         with session_factory() as session:
             run = session.get(Run, run_id)
@@ -147,7 +150,15 @@ def run_child(settings: Settings, run_id: str) -> None:
                 )
                 return
 
-        outcome = pipeline(context, ports, None)
+            if not sandbox.available():
+                message = "Sandbox isolation is unavailable."
+                _finish_worker_error(
+                    session_factory, run_id, "failed", message,
+                    RunError(code="ISOLATION_UNAVAILABLE", message=message),
+                )
+                return
+
+        outcome = pipeline(context, ports, sandbox)
         error = RunError.model_validate(outcome.error) if outcome.error is not None else None
         with session_factory.begin() as session:
             begin_immediate(session)
@@ -186,12 +197,14 @@ def _stop_process(process, *, force: bool = False) -> None:
     process.join()
 
 
-def run_once(session_factory: sessionmaker[Session], settings: Settings) -> str | None:
+def run_once(
+    session_factory: sessionmaker[Session], settings: Settings, runner: Sandbox | None = None
+) -> str | None:
     run_id = claim_next(session_factory)
     if run_id is None:
         return None
 
-    process = multiprocessing.get_context("spawn").Process(target=run_child, args=(settings, run_id))
+    process = multiprocessing.get_context("spawn").Process(target=run_child, args=(settings, run_id, runner))
     started = monotonic()
     cancel_deadline = None
     try:

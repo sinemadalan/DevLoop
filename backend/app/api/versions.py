@@ -1,7 +1,9 @@
 from fastapi import APIRouter
 from fastapi.responses import RedirectResponse, Response
 
-from ..schemas import ErrorResponse, Report, VersionDiff, VersionFile, VersionFileList, VersionList
+from ..schemas import (
+    ErrorResponse, Report, VersionBinaryFile, VersionDiff, VersionFile, VersionFileList, VersionList,
+)
 from . import not_implemented
 
 
@@ -13,7 +15,7 @@ def list_versions(id: str):
     not_implemented()
 
 
-@router.get("/versions/{id}/files", response_model=VersionFileList | VersionFile)
+@router.get("/versions/{id}/files", response_model=VersionFileList | VersionFile | VersionBinaryFile)
 def get_version_files(id: str, path: str | None = None):
     not_implemented()
 

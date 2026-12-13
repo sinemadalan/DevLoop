@@ -2,13 +2,26 @@ from collections.abc import Iterator
 from typing import Annotated
 
 from fastapi import Depends, Request
-from sqlalchemy import create_engine, event, inspect
-from sqlalchemy.engine import Engine, make_url
+from sqlalchemy import create_engine, event, inspect, select, update
+from sqlalchemy.engine import Connection, Engine, make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from .config import REPO_ROOT
-from .models import Base
+from .models import Base, Report, Run, Version
+
+
+SQLITE_ADDED_COLUMNS = {
+    "runs": {
+        "latest_version_id": "VARCHAR(36) REFERENCES versions(id)",
+        "last_successful_version_id": "VARCHAR(36) REFERENCES versions(id)",
+    },
+    "versions": {
+        "round": "INTEGER NOT NULL DEFAULT 0",
+        "meta_json": "JSON",
+    },
+    "events": {"level": "VARCHAR(5) NOT NULL DEFAULT 'info'"},
+}
 
 
 def build_engine(database_url: str) -> Engine:
@@ -46,13 +59,47 @@ def init_db(engine: Engine) -> None:
             connection.exec_driver_sql("BEGIN IMMEDIATE")
         Base.metadata.create_all(connection)
         if engine.dialect.name == "sqlite":
-            # B01 databases predate the two persisted run outcome fields.
-            columns = {column["name"] for column in inspect(connection).get_columns("runs")}
-            for name in ("latest_version_id", "last_successful_version_id"):
-                if name not in columns:
-                    connection.exec_driver_sql(
-                        f"ALTER TABLE runs ADD COLUMN {name} VARCHAR(36) REFERENCES versions(id)"
-                    )
+            upgrade_sqlite_schema(connection)
+
+
+def upgrade_sqlite_schema(connection: Connection) -> None:
+    inspector = inspect(connection)
+    upgrade_reports = False
+    for table, additions in SQLITE_ADDED_COLUMNS.items():
+        existing = {column["name"] for column in inspector.get_columns(table)}
+        for column, definition in additions.items():
+            if column not in existing:
+                connection.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+                if (table, column) == ("versions", "round"):
+                    upgrade_reports = True
+
+    if not upgrade_reports:
+        return
+    connection.exec_driver_sql("""
+        UPDATE versions SET round = COALESCE(
+            (SELECT json_extract(report_json, '$.round') FROM reports WHERE version_id = versions.id),
+            (SELECT round FROM events WHERE version_id = versions.id ORDER BY seq LIMIT 1),
+            0
+        )
+    """)
+    reports = connection.execute(
+        select(Report.version_id, Report.report_json, Run.model_id, Run.mode, Version.round)
+        .select_from(Report)
+        .join(Version, Version.id == Report.version_id)
+        .join(Run, Run.id == Version.run_id)
+    ).all()
+    for version_id, report, model_id, mode, round_number in reports:
+        report.setdefault("test_plan", {"checks": [
+            {key: check[key] for key in ("id", "requirement_id", "expected", "severity")}
+            for check in report.get("checks", [])
+        ]})
+        report.setdefault("expectation_changes", [])
+        report.setdefault("model_id", model_id)
+        report.setdefault("mode", mode)
+        report.setdefault("fix_rounds", round_number)
+        connection.execute(
+            update(Report.__table__).where(Report.version_id == version_id).values(report_json=report)
+        )
 
 
 def begin_immediate(session: Session) -> None:

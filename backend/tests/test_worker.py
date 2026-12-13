@@ -6,6 +6,7 @@ import pytest
 from sqlalchemy import select
 
 from app import worker
+from app.engine.contract import SandboxResult
 from app.models import Event, Report, Run, TestResult as Result, Version
 
 
@@ -34,7 +35,7 @@ async def test_fake_pipeline_completes_and_persists_one_terminal_event(
     assert run["last_successful_version_id"] is None
     events = _event_rows(session_factory, queued_run)
     assert [event.seq for event in events] == list(range(1, len(events) + 1))
-    assert {event.round for event in events} == {0}
+    assert {(event.round, event.level) for event in events} == {(0, "info")}
     assert [e.status for e in events if e.status == "completed"] == ["completed"]
     assert events[-1].status == "completed" and events[-1].version_id == run["latest_version_id"]
     with session_factory() as session:
@@ -44,6 +45,10 @@ async def test_fake_pipeline_completes_and_persists_one_terminal_event(
         report = session.get(Report, version.id).report_json
         assert report["round"] == 0
         assert report["findings"] == ["MOCK MODE"]
+        assert report["fix_rounds"] == 0
+        assert report["mode"] == "mock" and report["model_id"] == "test-model"
+        assert report["expectation_changes"] == []
+        assert report["test_plan"]["checks"][0]["id"] == report["checks"][0]["id"]
         assert session.scalar(select(Result.status)) == "not_run"
     repeated_cancel = await client.post(f"/runs/{queued_run}/cancel")
     assert repeated_cancel.status_code == 202 and repeated_cancel.json() == run
@@ -60,7 +65,7 @@ async def test_cancel_queued_run(client, queued_run, session_factory, settings):
     assert [event.status for event in _event_rows(session_factory, queued_run)] == ["queued", "cancelled"]
 
 
-def _unresponsive_child(settings, run_id):
+def _unresponsive_child(settings, run_id, _runner):
     workspace = settings.data_dir / "tmp" / run_id
     workspace.mkdir(parents=True)
     (workspace / "pid").write_text(str(os.getpid()))
@@ -108,7 +113,7 @@ async def test_worker_restart_marks_active_run_interrupted(client, queued_run, s
     assert [e.status for e in _event_rows(session_factory, queued_run)] == ["queued", "planning", "interrupted"]
 
 
-def _early_exit(_settings, _run_id):
+def _early_exit(_settings, _run_id, _runner):
     os._exit(7)
 
 
@@ -130,9 +135,20 @@ async def test_concurrent_claims_pick_the_queued_run_once(queued_run, session_fa
         assert run.started_at is not None and run.heartbeat_at is not None
 
 
-@pytest.mark.parametrize("available", [False, True])
+class _AvailableSandbox:
+    def available(self):
+        return True
+
+    def isolation_info(self):
+        return {"available": True}
+
+    def run(self, workdir, cmd, timeout_sec, env=None):
+        return SandboxResult(0, "", "", False)
+
+
+@pytest.mark.parametrize(("available", "isolated"), [(False, False), (True, True), (True, False)])
 async def test_real_pipeline_import_and_outcome(
-    available, client, project, session_factory, settings, tmp_path, monkeypatch,
+    available, isolated, client, project, session_factory, settings, tmp_path, monkeypatch,
 ):
     agents = tmp_path / "agents"
     agents.mkdir()
@@ -143,10 +159,11 @@ from app.engine.contract import RunOutcome
 
 def run_pipeline(context, ports, runner):
     assert context.prompt == "Gerçek pipeline denemesi"
-    ports.emit("coding", 0, "coding")
-    version = ports.save_version({"index.html": "<main/>"}, {}, "example", None)
+    assert runner.available()
+    ports.emit("coding", 0, "coding", level="warn")
+    version = ports.save_version({"index.html": "<main/>"}, {}, "example", None, round=0)
     ports.set_version_status(version.id, "passed")
-    ports.emit("completed", 0, "passed", version.id)
+    ports.emit("completed", 0, "passed", version.id, level="warn")
     return RunOutcome("completed", version.id, version.id, None)
 """)
     monkeypatch.syspath_prepend(str(tmp_path))
@@ -158,13 +175,20 @@ def run_pipeline(context, ports, runner):
     )
     assert accepted.status_code == 202
     run_id = accepted.json()["run_id"]
-    await asyncio.to_thread(worker.run_once, session_factory, settings)
+    runner = _AvailableSandbox() if isolated else None
+    await asyncio.to_thread(worker.run_once, session_factory, settings, runner)
     run = await _run_state(client, run_id)
     assert run["mode"] == "real"
-    if available:
+    if isolated:
         assert run["status"] == "completed"
         assert run["latest_version_id"] == run["last_successful_version_id"] is not None
         assert _event_rows(session_factory, run_id)[-1].message == "passed"
-    else:
+        assert [event.level for event in _event_rows(session_factory, run_id)[-2:]] == ["warn", "warn"]
+    elif not available:
         assert run["status"] == "failed"
         assert run["error"] == {"code": "INTERNAL", "message": "engine not available"}
+    else:
+        assert run["status"] == "failed"
+        assert run["error"]["code"] == "ISOLATION_UNAVAILABLE"
+        assert run["latest_version_id"] is None
+        assert _event_rows(session_factory, run_id)[-1].level == "error"

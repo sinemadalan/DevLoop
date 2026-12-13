@@ -1,7 +1,7 @@
 from contextlib import ExitStack
 from difflib import unified_diff
 from pathlib import Path
-from shutil import rmtree
+from shutil import copytree, rmtree
 from tempfile import TemporaryDirectory
 from uuid import UUID
 
@@ -9,7 +9,7 @@ from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session, sessionmaker
 
 from .db import begin_immediate
-from .engine.contract import VersionRef, VersionSnapshot
+from .engine.contract import EventLevel, VersionRef, VersionSnapshot
 from .models import Artifact, Report, Run, TestResult, Version, new_id
 from .schemas import TERMINAL_RUN_STATUSES, Report as ReportPayload, VersionStatus
 from .services.events import emit
@@ -20,6 +20,7 @@ SOURCE_EXTENSIONS = {".ts", ".tsx", ".js", ".jsx", ".css", ".json", ".html", ".m
 MAX_FILES = 200
 MAX_FILE_SIZE = 512 * 1024
 MAX_SOURCE_SIZE = 5 * 1024 * 1024
+TerminalEvent = tuple[str, int, str, str | None, EventLevel]
 
 
 def _source_files(files: dict[str, str]) -> dict[Path, bytes]:
@@ -107,17 +108,20 @@ class DbPorts:
         self.data_dir = data_dir
         self.run_id = run_id
         self.project_id = project_id
-        self.terminal_event: tuple[str, int, str, str | None] | None = None
+        self.terminal_event: TerminalEvent | None = None
 
-    def emit(self, status: str, round: int, message: str, version_id: str | None = None) -> None:
+    def emit(
+        self, status: str, round: int, message: str, version_id: str | None = None,
+        level: EventLevel = "info",
+    ) -> None:
         if status in TERMINAL_RUN_STATUSES:
             # Publishing the terminal event is deferred until the outcome can
             # be persisted in the same transaction.
             if self.terminal_event is None:
-                self.terminal_event = (status, round, message, version_id)
+                self.terminal_event = (status, round, message, version_id, level)
             return
         with self.session_factory.begin() as session:
-            emit(session, self.run_id, status, round, message, version_id)
+            emit(session, self.run_id, status, round, message, version_id, level)
 
     def is_cancelled(self) -> bool:
         with self.session_factory() as session:
@@ -131,8 +135,11 @@ class DbPorts:
         return version
 
     def save_version(
-        self, files: dict[str, str], plan: dict, summary: str, base_version_id: str | None
+        self, files: dict[str, str], plan: dict, summary: str, base_version_id: str | None,
+        round: int, meta: dict | None = None,
     ) -> VersionRef:
+        if not 0 <= round <= 3:
+            raise ValueError("Round must be between 0 and 3.")
         sources = _source_files(files)
         diff = _diff(self.get_version(base_version_id), files) if base_version_id is not None else None
         version_id = new_id()
@@ -158,8 +165,9 @@ class DbPorts:
                     relative_source = Path("versions", version_id, "src")
                     session.add(Version(
                         id=version_id, run_id=self.run_id, project_id=self.project_id,
-                        number=number, base_version_id=base_version_id, summary=summary,
-                        source_dir=relative_source.as_posix(), status="created", plan_json=plan, diff_json=diff,
+                        number=number, round=round, base_version_id=base_version_id, summary=summary,
+                        source_dir=relative_source.as_posix(), status="created", plan_json=plan,
+                        meta_json=meta, diff_json=diff,
                     ))
                     session.flush()
                     versions = ensure_directory(self.data_dir, Path("versions"))
@@ -176,6 +184,30 @@ class DbPorts:
             return VersionRef(version_id, number)
         finally:
             _remove_source_tree(staging)
+
+    def save_build(self, version_id: str, dist_dir: str) -> None:
+        source = Path(dist_dir)
+        if source.is_symlink() or not source.is_dir():
+            raise ValueError("Build output must be a directory.")
+        for entry in source.rglob("*"):
+            if entry.is_symlink() or not (entry.is_dir() or entry.is_file()):
+                raise ValueError("Build output must contain regular files and directories.")
+
+        workspace = ensure_directory(self.data_dir, Path("tmp", self.run_id))
+        with TemporaryDirectory(dir=workspace) as staging:
+            staged = Path(staging) / "dist"
+            copytree(source, staged, symlinks=True)
+            if any(entry.is_symlink() for entry in staged.rglob("*")):
+                raise ValueError("Build output must not use symlinks.")
+            with self.session_factory.begin() as session:
+                begin_immediate(session)
+                self._version(session, version_id, own_run=True)
+                version_dir = ensure_directory(self.data_dir, Path("versions", version_id))
+                destination = version_dir / "dist"
+                if destination.is_symlink():
+                    raise ValueError("Build destination must not use symlinks.")
+                if not destination.is_dir():
+                    staged.rename(destination)
 
     def get_version(self, version_id: str) -> VersionSnapshot:
         with self.session_factory() as session:

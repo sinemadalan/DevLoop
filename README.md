@@ -50,8 +50,8 @@ Worker, başlangıçta aktif kalan run'ları `interrupted` olarak kapatır. Yere
 
 `PIPELINE_MODE=fake` varsayılan olarak mock pipeline'ı çalıştırır. Gerçek
 pipeline için worker `agents.pipeline.run_pipeline` giriş noktasını yükler ve
-runner argümanına `None` ile başlar. Worker çalışma süresi `RUN_TIMEOUT_SEC`
-ile yapılandırılır.
+kullanılabilir bir `Sandbox` gerektirir. Worker çalışma süresi
+`RUN_TIMEOUT_SEC` ile yapılandırılır.
 
 Proje ve run uçları, referans görseli ve SSE kullanılabilir. Worker sürüm ve
 raporları kaydeder. Sürüm HTTP uçları bu aşamada HTTP 501 döndürür.

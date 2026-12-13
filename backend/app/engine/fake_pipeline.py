@@ -1,8 +1,7 @@
 from time import sleep
-from typing import Any
 from uuid import uuid4
 
-from .contract import Ports, RunContext, RunOutcome
+from .contract import Ports, RunContext, RunOutcome, Sandbox
 
 
 FILES = {
@@ -54,7 +53,7 @@ def _cancelled_after_pause(ports: Ports) -> bool:
 
 
 class FakePipeline:
-    def run_pipeline(self, ctx: RunContext, ports: Ports, runner: Any) -> RunOutcome:
+    def run_pipeline(self, ctx: RunContext, ports: Ports, runner: Sandbox) -> RunOutcome:
         if ports.is_cancelled():
             return RunOutcome("cancelled", None, None, None)
 
@@ -82,7 +81,7 @@ class FakePipeline:
             "file_plan": list(FILES),
         }
         base_id = ctx.base_version.id if ctx.base_version is not None else None
-        version = ports.save_version(FILES.copy(), plan, "Örnek etkinlik listesi", base_id)
+        version = ports.save_version(FILES.copy(), plan, "Örnek etkinlik listesi", base_id, round=0)
         if _cancelled_after_pause(ports):
             return RunOutcome("cancelled", version.id, None, None)
 
@@ -90,25 +89,28 @@ class FakePipeline:
         if _cancelled_after_pause(ports):
             return RunOutcome("cancelled", version.id, None, None)
 
+        check = {
+            "id": str(uuid4()),
+            "requirement_id": requirement["id"],
+            "expected": requirement["description"],
+            "severity": "major",
+        }
         report = {
             "version_id": version.id,
             "round": 0,
             "duration_ms": 0,
             "build": {"status": "not_run", "logs": "Build was not run in mock mode."},
-            "checks": [
-                {
-                    "id": str(uuid4()),
-                    "requirement_id": requirement["id"],
-                    "expected": requirement["description"],
-                    "observed": "Kontrol çalıştırılmadı.",
-                    "status": "not_run",
-                    "severity": "major",
-                    "evidence_ids": [],
-                }
-            ],
+            "checks": [check | {
+                "observed": "Kontrol çalıştırılmadı.", "status": "not_run", "evidence_ids": [],
+            }],
             "findings": ["MOCK MODE"],
             "artifacts": [],
             "design_spec": plan,
+            "test_plan": {"checks": [check]},
+            "expectation_changes": [],
+            "model_id": ctx.model_id,
+            "mode": "mock",
+            "fix_rounds": 0,
         }
         ports.save_report(version.id, report, [])
         ports.set_version_status(version.id, "not_run")
