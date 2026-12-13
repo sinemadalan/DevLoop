@@ -11,6 +11,11 @@ from .errors import AgentError
 from .runner import RunnerResult, run_checks
 from .tester import FrozenTestPlan, build_report, plan_tests
 
+try:
+    from app.engine.contract import RunOutcome
+except ModuleNotFoundError:
+    from backend.app.engine.contract import RunOutcome
+
 if TYPE_CHECKING:
     from app.engine.contract import Ports, RunContext, RunOutcome, Sandbox
 
@@ -23,7 +28,6 @@ DEFAULT_RUN_TIMEOUT_SEC = 300
 
 def run_pipeline(ctx: RunContext, ports: Ports, runner: Sandbox) -> RunOutcome:
     """Run the model-to-report workflow using only the engine Ports contract."""
-    from app.engine.contract import RunOutcome
     from .provider import GeminiProvider
 
     latest_version_id = None
@@ -43,8 +47,6 @@ def run_pipeline(ctx: RunContext, ports: Ports, runner: Sandbox) -> RunOutcome:
 
 
 def _run(ctx: RunContext, ports: Ports, runner: Sandbox, provider: GeminiProvider) -> RunOutcome:
-    from app.engine.contract import RunOutcome
-
     latest_version_id = None
     last_successful_version_id = None
     round_number = 0
@@ -205,8 +207,6 @@ def _terminal(
     code: str | None = None,
     last_successful: str | None = None,
 ):
-    from app.engine.contract import RunOutcome
-
     ports.emit(status, round_number, message, version_id, level="error" if status == "failed" else "info")
     error = {"code": code, "message": message} if code else None
     return RunOutcome(status, version_id, last_successful, error)

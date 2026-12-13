@@ -1,7 +1,7 @@
 import json
 import unittest
 from pathlib import Path
-from unittest.mock import Mock, patch
+from unittest.mock import DEFAULT, Mock, patch
 
 from backend.agents.pipeline import _run
 from backend.agents.runner import RunnerResult
@@ -63,12 +63,19 @@ class PipelineTests(unittest.TestCase):
     def _setup_model(self, *, on_cancel=None):
         return patch.multiple(
             "backend.agents.pipeline",
-            plan_design=Mock(return_value=self.spec),
-            plan_tests=Mock(return_value=self.frozen),
-            generate_version=Mock(side_effect=self._save_generated_version),
-            run_checks=Mock(side_effect=on_cancel or self._success_result),
-            build_report=Mock(side_effect=self._build_report),
+            plan_design=DEFAULT,
+            plan_tests=DEFAULT,
+            generate_version=DEFAULT,
+            run_checks=DEFAULT,
+            build_report=DEFAULT,
         )
+
+    def _configure_model_mocks(self, mocks):
+        mocks["plan_design"].return_value = self.spec
+        mocks["plan_tests"].return_value = self.frozen
+        mocks["generate_version"].side_effect = self._save_generated_version
+        mocks["run_checks"].side_effect = self._success_result
+        mocks["build_report"].side_effect = self._build_report
 
     def _save_generated_version(self, ctx, spec, provider, ports, *, round_number, correction_version_id, findings):
         return ports.save_version(
@@ -89,6 +96,7 @@ class PipelineTests(unittest.TestCase):
 
     def test_fake_ports_complete_mobile_fixture_flow(self):
         with self._setup_model() as mocks:
+            self._configure_model_mocks(mocks)
             outcome = _run(self.ctx, self.ports, self.runner, self.provider)
 
         self.assertEqual((outcome.status, outcome.latest_version_id, outcome.last_successful_version_id),
@@ -108,6 +116,7 @@ class PipelineTests(unittest.TestCase):
         first.checks = [dict(check, status="failed", observed="Two columns") if check["id"] == mobile_id else check
                         for check in first.checks]
         with self._setup_model() as mocks:
+            self._configure_model_mocks(mocks)
             mocks["run_checks"].side_effect = [first, self._success_result(None, self.test_plan, None, None, timeout_sec=300)]
             outcome = _run(self.ctx, self.ports, self.runner, self.provider)
 
@@ -123,6 +132,7 @@ class PipelineTests(unittest.TestCase):
     def test_unavailable_sandbox_stops_before_any_model_work(self):
         self.runner.available.return_value = False
         with self._setup_model() as mocks:
+            self._configure_model_mocks(mocks)
             outcome = _run(self.ctx, self.ports, self.runner, self.provider)
 
         self.assertEqual(outcome.status, "failed")
@@ -136,6 +146,7 @@ class PipelineTests(unittest.TestCase):
         failed.checks = [dict(check, status="failed", observed="Still two columns")
                          if check["requirement_id"] == "R5" else check for check in failed.checks]
         with self._setup_model() as mocks:
+            self._configure_model_mocks(mocks)
             mocks["run_checks"].side_effect = [failed, failed, failed, failed]
             outcome = _run(self.ctx, self.ports, self.runner, self.provider)
 
