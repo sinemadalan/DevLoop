@@ -68,3 +68,56 @@ ayrı konumdaki SQLite dosyasını ve WAL dosyasını sildi.
 
 Son koşuda `pytest -q` ile 94 backend testi ve frozen fixture tutarlılık
 kontrolünde 4 test geçti.
+
+## Real mode pilot
+
+13 Aralık 2026, `integration/day1` `bffe239` (AI motoru `23fdfbd` dahil).
+`PIPELINE_MODE=real`, `MODEL_PROVIDER=gemini`, `MODEL_ID=gemini-3.8-flash`.
+Runner imajı `devloop-runner:dev` (`sha256:01417d0d570a`): Node v26.15.0,
+vite 8.4.2, react 19.3.1, typescript 7.0.2, Playwright 1.66.0.
+
+### Hazırlık
+
+- Şablon kopyası ağsız sandbox'ta `npm run build` ile derlendi.
+  `dist/index.html` göreli yollar kullandı (`./assets/...`).
+- Etkinlik fixture'ı ve `runner/fixtures/event-discovery.json` gerçek
+  sandbox'ta koşuldu. Build `passed`, 5 kontrol `passed`, görsel kontrol
+  `review_required`, 15 kanıt dosyası.
+- Bu sonuç iki backend düzeltmesinden sonra alındı:
+  - `d7ebda7`: Docker'ın varsayılan seccomp profili Chromium'un kendi
+    sandbox'ını engelliyordu, bu yüzden tüm tarayıcı kontrolleri `not_run`
+    dönüyordu. Sandbox artık `infra/runner/seccomp-chromium.json` ile çalışıyor.
+  - `294a17a`: `.env` değerleri `os.environ`'a geçmiyordu, motor model
+    anahtarını göremiyordu. Run süreci bu değerleri artık motora aktarıyor.
+
+### Senaryo A — görev listesi
+
+İstek: "İki sayfalı görev listesi yap. Görev ekleyeyim, tamamlananları
+filtreleyeyim." Proje `118f1621-2611-4511-b646-8fd7ac357e4f`.
+
+| Run | Provider timeout | Süre | Sonuç | Son aşama |
+| --- | --- | --- | --- | --- |
+| `05ac0bda-c897-4289-8401-87a963c7862e` | 120 s | 240 s | `failed PROVIDER_TIMEOUT` | coding, round 0 |
+| `dd43cb17-2cff-47fa-baef-cdba2c0eff3a` | 300 s | 116 s | `failed SCHEMA_ERROR` | planning |
+| `5ddc84fe-190d-49cb-9a77-8e70c8535aaa` | 300 s | 180 s | `failed SCHEMA_ERROR` | planning |
+
+Üç run'da da sürüm oluşmadı. Bu yüzden build logu, test raporu ve 8001
+önizlemesi yok. Hepsi round 0'da kaldı. Run'larda `mode=real`,
+`model_id=gemini-3.8-flash`.
+
+- İlk run'da planlama yaklaşık 120 s sürdü. Kod üretimi isteği 120 s'lik
+  provider sınırını aştı.
+- Sonraki iki run'da test planı doğrulamadan geçmedi: model tarayıcı
+  aksiyonlarını `{"open": "#/"}` biçiminde yazdı, doğrulayıcı
+  `{"type": "open", "route": "#/"}` bekliyor.
+- Aynı istekle ayrı bir planlama denemesinde de aynı hata iki kez çıktı.
+  Tasarım çağrısı 20 s, test planı çağrıları 36 s ve 77 s sürdü.
+
+Senaryo B, A geçmediği için koşulmadı.
+
+### Açık noktalar
+
+- Kod üretimi için 120 s'lik `PROVIDER_TIMEOUT_SEC` yetersiz kaldı. Pilot
+  300 s provider ve 1800 s run sınırıyla tekrarlandı.
+- Test planı biçim sorunu AI motoru tarafında. Çözülene kadar gerçek mod
+  sürüm üretmiyor.
