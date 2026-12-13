@@ -11,8 +11,8 @@ gösterir.
 - Tarihler ISO 8601 UTC biçiminde ve `Z` sonekiyle gelir.
 - Yanıtlardaki nullable alanlar `null` değerle taşınır. Liste uçları boş sonuçta
   `{"items":[]}` döndürür.
-- `round` ilk kuyruğa alma sırasında 0'dır. İlk planlama, kodlama ve test 1.
-  turdur. En çok üç düzeltmeyle toplam tur sayısı en çok 4 olur.
+- Kuyruk ve ilk üretim (planlama, kodlama, test) için `round` 0'dır.
+  Düzeltme turları 1, 2 ve 3 olarak numaralanır.
 
 ### Hatalar
 
@@ -94,8 +94,8 @@ Yanıt HTTP 201.
 
 İstek `GET /projects`. Yanıt HTTP 200. Projeler `updated_at` azalan sırada,
 eşitlikte `id` artan sırada gelir. `latest_run_status` en son oluşturulan run'ın
-güncel durumudur. `latest_viewable_version_id` önizlemesi hazır en yeni sürümün
-kimliğidir. Önizleme hazırlığı ve test sonucu bağımsızdır.
+güncel durumudur. `latest_viewable_version_id` projenin en yeni `passed`
+sürümünün kimliğidir. Önizleme hazırlığı önizleme ucunda kontrol edilir.
 
 ```json
 {"items":[{"id":"4d361a7d-5583-41f4-84d1-49887512938e","name":"Koyu temalı etkinlik keşfi","created_at":"2026-12-13T09:00:00Z","updated_at":"2026-12-13T09:02:20Z","latest_run_status":"completed","latest_viewable_version_id":"757987df-8c79-459d-bebd-d1d430446ba9"}]}
@@ -133,11 +133,12 @@ Yanıt HTTP 202.
 
 İstek `GET /runs/acde5c91-b692-492e-8d54-6e1ab87bb2c8`. Yanıt HTTP 200.
 `latest_version_id` run'ın son kaydettiği sürüm, `last_successful_version_id`
-run içindeki en son `passed` sürümdür. Mock run, sürüm durumu `not_run`
+run içindeki en son `passed` sürümdür. Önceki run'lardan son passed sürüm
+için `Project.latest_viewable_version_id` kullanılır. Mock run, sürüm durumu `not_run`
 olarak tamamlanabilir.
 
 ```json
-{"id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","status":"testing","round":1,"latest_version_id":"5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa","last_successful_version_id":null,"reference_url":null,"error":null,"model_id":"demo-model-v1","mode":"recorded","created_at":"2026-12-13T09:01:00Z","started_at":"2026-12-13T09:01:01Z","finished_at":null}
+{"id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","status":"testing","round":0,"latest_version_id":"5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa","last_successful_version_id":null,"reference_url":null,"error":null,"model_id":"demo-model-v1","mode":"recorded","created_at":"2026-12-13T09:01:00Z","started_at":"2026-12-13T09:01:01Z","finished_at":null}
 ```
 
 ### POST /runs/{id}/cancel
@@ -147,7 +148,7 @@ gerekmez. Yanıt HTTP 202 ve mevcut Run durumudur. İptal isteği işlenirken
 yanıt aktif bir durum içerebilir. Terminal run aynı Run nesnesiyle döner.
 
 ```json
-{"id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","status":"completed","round":2,"latest_version_id":"757987df-8c79-459d-bebd-d1d430446ba9","last_successful_version_id":"757987df-8c79-459d-bebd-d1d430446ba9","reference_url":null,"error":null,"model_id":"demo-model-v1","mode":"recorded","created_at":"2026-12-13T09:01:00Z","started_at":"2026-12-13T09:01:01Z","finished_at":"2026-12-13T09:02:20Z"}
+{"id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","status":"completed","round":1,"latest_version_id":"757987df-8c79-459d-bebd-d1d430446ba9","last_successful_version_id":"757987df-8c79-459d-bebd-d1d430446ba9","reference_url":null,"error":null,"model_id":"demo-model-v1","mode":"recorded","created_at":"2026-12-13T09:01:00Z","started_at":"2026-12-13T09:01:01Z","finished_at":"2026-12-13T09:02:20Z"}
 ```
 
 ### GET /runs/{id}/events
@@ -164,7 +165,7 @@ sonlanır.
 ```text
 id: 10
 event: progress
-data: {"run_id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","seq":10,"timestamp":"2026-12-13T09:02:20Z","status":"completed","round":2,"message":"İkinci sürümün tüm kontrolleri geçti.","version_id":"757987df-8c79-459d-bebd-d1d430446ba9"}
+data: {"run_id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","seq":10,"timestamp":"2026-12-13T09:02:20Z","status":"completed","round":1,"message":"İkinci sürümün tüm kontrolleri geçti.","version_id":"757987df-8c79-459d-bebd-d1d430446ba9"}
 
 ```
 
@@ -204,7 +205,7 @@ Yanıt HTTP 200 ve `design_spec` alanını taşıyan Report nesnesidir. Aşağı
 ```json
 {
   "version_id":"757987df-8c79-459d-bebd-d1d430446ba9",
-  "round":2,
+  "round":1,
   "duration_ms":15640,
   "build":{"status":"passed","logs":"vite build completed"},
   "checks":[{"id":"27136110-d55b-4728-a094-52b7b7270296","requirement_id":"R5","expected":"390 px genişlikte kartlar tek sütun.","observed":"390 px genişlikte kartlar tek sütun.","status":"passed","severity":"blocker","evidence_ids":["03ee1278-6926-4edd-84db-68a29912d466"]}],
