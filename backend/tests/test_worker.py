@@ -117,6 +117,20 @@ async def test_worker_restart_marks_active_run_interrupted(client, queued_run, s
     assert [e.status for e in _event_rows(session_factory, queued_run)] == ["queued", "interrupted"]
 
 
+async def test_worker_ended_run_leaves_no_version_testing(client, project, queued_run, session_factory, settings):
+    assert worker.claim_next(session_factory) == queued_run
+    with session_factory.begin() as session:
+        for number, status in ((1, "failed"), (2, "testing")):
+            session.add(Version(
+                project_id=project["id"], run_id=queued_run, number=number, round=number - 1,
+                status=status, source_dir=f"v{number}", summary="Pilot round",
+            ))
+    assert worker.recover_interrupted(session_factory, settings) == 1
+    with session_factory() as session:
+        statuses = session.scalars(select(Version.status).where(Version.run_id == queued_run).order_by(Version.number))
+        assert list(statuses) == ["failed", "not_run"]
+
+
 def _early_exit(_settings, _run_id, _runner):
     os._exit(7)
 

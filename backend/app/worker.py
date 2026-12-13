@@ -89,6 +89,12 @@ def _finish(
                 if version is None or version.run_id != run.id or (must_have_passed and version.status != "passed"):
                     raise ValueError("Run outcome refers to an invalid version.")
     else:
+        # The pipeline did not finish these versions; leave none of them looking active.
+        session.execute(
+            update(Version)
+            .where(Version.run_id == run.id, Version.status.in_(("created", "testing")))
+            .values(status="not_run")
+        )
         latest, successful = version_ids(session, run.id)
 
     version_id = latest
