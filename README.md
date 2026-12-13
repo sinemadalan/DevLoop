@@ -9,18 +9,19 @@ tasarlanan bir çalışma alanıdır.
 | Sahip | Kapsam |
 | --- | --- |
 | Kişi 1 | `frontend/**`, `docs/demo/**` |
-| Kişi 2 | `backend/app/**`, `backend/tests/**`, `backend/requirements.txt`, `infra/**`, `contracts/**`, `README.md`, `.env.example`, `.gitignore`, `compose.yaml` |
+| Kişi 2 | `backend/app/**`, `backend/tests/**`, `backend/requirements.txt`, `backend/pytest.ini`, `infra/**`, `contracts/**`, `README.md`, `.env.example`, `.gitignore`, `compose.yaml` |
 | Kişi 3 | `backend/agents/**`, `runner/**`, `templates/react-app/**`, `docs/agents.md` |
 
 ## Yerel çalıştırma
 
 Python 3.11 veya üzeri gerekir. Ayarları özelleştirmek için repo kökünde
 `.env.example` dosyasını `.env` olarak kopyalayabilirsin. Göreli SQLite dosya
-yolu ve `DATA_DIR` repo köküne göre çözülür.
+yolu ve `DATA_DIR` repo köküne göre çözülür. Birden fazla CORS origin'i
+`CORS_ORIGINS` içine virgülle ayrılarak yazılır.
 
 ```sh
 cd backend
-python -m venv .venv
+python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 pytest -q
