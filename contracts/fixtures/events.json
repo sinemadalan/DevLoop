@@ -13,7 +13,7 @@
     "seq": 2,
     "timestamp": "2026-12-13T09:01:01Z",
     "status": "planning",
-    "round": 1,
+    "round": 0,
     "message": "Üç sayfa ve beş gereksinim planlanıyor.",
     "version_id": null
   },
@@ -22,7 +22,7 @@
     "seq": 3,
     "timestamp": "2026-12-13T09:01:09Z",
     "status": "coding",
-    "round": 1,
+    "round": 0,
     "message": "Etkinlik kataloğu ve favoriler hazırlanıyor.",
     "version_id": null
   },
@@ -31,7 +31,7 @@
     "seq": 4,
     "timestamp": "2026-12-13T09:01:20Z",
     "status": "coding",
-    "round": 1,
+    "round": 0,
     "message": "İlk kaynak sürümü kaydedildi.",
     "version_id": "5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa"
   },
@@ -40,7 +40,7 @@
     "seq": 5,
     "timestamp": "2026-12-13T09:01:21Z",
     "status": "testing",
-    "round": 1,
+    "round": 0,
     "message": "Masaüstü ve mobil kontroller çalıştırılıyor.",
     "version_id": "5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa"
   },
@@ -49,7 +49,7 @@
     "seq": 6,
     "timestamp": "2026-12-13T09:01:40Z",
     "status": "testing",
-    "round": 1,
+    "round": 0,
     "message": "R5 başarısız. 390 px genişlikte kartlar iki sütun.",
     "version_id": "5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa"
   },
@@ -58,7 +58,7 @@
     "seq": 7,
     "timestamp": "2026-12-13T09:01:41Z",
     "status": "correcting",
-    "round": 2,
+    "round": 1,
     "message": "Mobil kart yerleşimi düzeltiliyor.",
     "version_id": "5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa"
   },
@@ -67,7 +67,7 @@
     "seq": 8,
     "timestamp": "2026-12-13T09:02:00Z",
     "status": "correcting",
-    "round": 2,
+    "round": 1,
     "message": "İkinci kaynak sürümü kaydedildi.",
     "version_id": "757987df-8c79-459d-bebd-d1d430446ba9"
   },
@@ -76,7 +76,7 @@
     "seq": 9,
     "timestamp": "2026-12-13T09:02:01Z",
     "status": "testing",
-    "round": 2,
+    "round": 1,
     "message": "Beş gereksinim yeniden kontrol ediliyor.",
     "version_id": "757987df-8c79-459d-bebd-d1d430446ba9"
   },
@@ -85,7 +85,7 @@
     "seq": 10,
     "timestamp": "2026-12-13T09:02:20Z",
     "status": "completed",
-    "round": 2,
+    "round": 1,
     "message": "İkinci sürümün tüm kontrolleri geçti.",
     "version_id": "757987df-8c79-459d-bebd-d1d430446ba9"
   }

@@ -44,7 +44,8 @@ class Ports(Protocol):
 ```
 
 - `emit` bir ilerleme olayı kaydeder. Backend `seq` ve `timestamp` alanlarını
-  atar ve ilk `queued` olayını üretir. Aktif pipeline turu 1'den başlar.
+  atar ve ilk `queued` olayını üretir. Kuyruk ve ilk üretim turu 0'dır.
+  Düzeltme turları 1–3 aralığındadır.
 - `save_version` dosyaları ve planı kaydeder, sürüm kimliği ile proje içi
   sayıyı döndürür. Düzeltme turunda temel sürüm, düzeltilen sürümdür.
 - `save_report` Report ve artifact baytlarını kaydeder. Artifact üçlüsü
