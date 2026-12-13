@@ -60,6 +60,10 @@ değişikliğini `GET /versions/{id}/diff` üzerinden alabilirsin.
 | `fixture` | Gözden geçirilmiş etkinlik projesini Docker'da derler. Run ve rapor `recorded`, dinamik testler ve sürüm `not_run` olarak kaydedilir. Model çağrısı yapılmaz. |
 | `real` | `agents.pipeline.run_pipeline` giriş noktasına Docker runner'ını geçirir. Model ayarlarını `.env` dosyasında gir. |
 
+Bir gerçek run 5–10 dk sürebilir. Kod üretimi tek model çağrısında birkaç
+dakika sürebildiği için `.env.example`'daki `PROVIDER_TIMEOUT_SEC=300` ve
+`RUN_TIMEOUT_SEC=1800` değerlerini düşürme.
+
 API `8000`, preview `8001`, frontend geliştirme sunucusu `5173`
 portundadır. `CORS_ORIGINS` birden fazla adres alıyorsa virgülle ayrılır.
 Göreli `DATA_DIR` ve SQLite yolu repo köküne göre çözülür. Üretimde
