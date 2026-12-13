@@ -56,7 +56,8 @@ function Demo({ t }: { t: Translate }) {
                   <h2>{c.title}</h2>
                   <p><MapPin size={13}/>{c.venue}</p>
                   <button
-                    aria-label={t("Favori", "Favorite")}
+                    className="favorite-action"
+                    aria-label={t("Favori", "Favorite") + " · " + c.title}
                     aria-pressed={saved.includes(i)}
                     onClick={() =>
                       save(
@@ -239,10 +240,10 @@ export function Versions({
         <>
           {tab === "preview" && (
             <>
-              <button onClick={() => size(!mobile)}>
-                {mobile ? <Monitor size={16} /> : <Smartphone size={16} />}{" "}
-                {mobile ? t("Masaüstü", "Desktop") : t("Mobil", "Mobile")}
-              </button>
+              <div className="device-picker" role="group" aria-label={t("Önizleme boyutu", "Preview size")}>
+                <button aria-pressed={!mobile} onClick={() => size(false)}><Monitor size={16}/>{t("Masaüstü", "Desktop")}</button>
+                <button aria-pressed={mobile} onClick={() => size(true)}><Smartphone size={16}/>{t("Mobil", "Mobile")}</button>
+              </div>
               <div className={reference ? "comparison" : ""}>
               {reference && <figure><figcaption>{t("Seçilen referans","Selected reference")}</figcaption><img src={reference} alt={t("Referans görsel","Reference image")}/></figure>}
               <div className={"preview " + (mobile ? "mobile" : "")}>

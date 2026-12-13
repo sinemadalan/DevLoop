@@ -333,3 +333,6 @@ header button .current-lang { color: #efe7ff; background: #49405f; border-radius
 .run-state strong { font-size:14px; font-weight:550; }
 .run-state small { display:block; margin-top:3px; }
 @media(max-width:600px){.toolbar nav{flex-wrap:nowrap;overflow-x:auto}.toolbar nav button{white-space:nowrap}.composer-tools{gap:5px}.canvas .toolbar nav button{padding:6px;gap:4px}}
+.device-picker { display:inline-flex; padding:3px; gap:2px; border:1px solid #47434e; border-radius:9px; background:#201f25; }
+.device-picker button { min-height:32px; padding:4px 10px; border:0; background:transparent; font-size:13px; color:#c0bac9; }
+.device-picker button[aria-pressed=true] { color:#f2eaff; background:#484052; }
