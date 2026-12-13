@@ -27,6 +27,11 @@ CSS_IMPORT_RE = re.compile(
     r"@import\s+(?:url\(\s*)?(?P<quote>['\"]?)(?P<specifier>[^'\"()\s;]+)(?P=quote)\s*\)?",
     re.IGNORECASE,
 )
+EXTERNAL_URL_RE = re.compile(r"https?://", re.IGNORECASE)
+SVG_XMLNS_URL_RE = re.compile(
+    r"""\bxmlns(?::[\w.-]+)?\s*=\s*(['"])https?://www\.w3\.org(?:/[^'"\s<>]*)?\1""",
+    re.IGNORECASE,
+)
 ALLOWED_PACKAGES = {"react", "react-dom", "react-dom/client", "react/jsx-runtime"}
 
 
@@ -112,6 +117,10 @@ def validate_application_imports(files: dict[str, str]) -> None:
     for path, content in files.items():
         source_path = PurePosixPath(path)
         suffix = source_path.suffix.lower()
+        if source_path.parts[0] in {"src", "public"}:
+            searchable_content = SVG_XMLNS_URL_RE.sub("", content) if suffix == ".svg" else content
+            if EXTERNAL_URL_RE.search(searchable_content):
+                raise SchemaError(f"External URLs are not allowed in generated source ({path}).")
         if source_path.parts[0] == "src" and suffix in {".js", ".jsx", ".ts", ".tsx"}:
             _validate_module_imports(path, content)
         elif suffix == ".css" and source_path.parts[0] in {"src", "public"}:

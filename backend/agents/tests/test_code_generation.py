@@ -110,6 +110,7 @@ class CodeGenerationTests(unittest.TestCase):
             ("src/App.tsx", "const module = await import('some-package')"),
             ("src/App.tsx", "const module = require('some-package')"),
             ("src/styles.css", '@import "tailwindcss";'),
+            ("src/App.tsx", 'const scriptUrl = "https://cdn.tailwindcss.com";'),
         )
         for path, content in cases:
             with self.subTest(path=path, content=content):
@@ -120,6 +121,17 @@ class CodeGenerationTests(unittest.TestCase):
                 with self.assertRaises(SchemaError):
                     self.generate()
         self.ports.save_version.assert_not_called()
+
+    def test_allows_svg_namespace_url_without_allowing_external_urls_elsewhere(self):
+        self.output["files"] = [
+            {"path": "src/main.tsx", "content": "import './App'"},
+            {"path": "src/App.tsx", "content": "export default function App() { return <svg /> }"},
+            {"path": "src/icon.svg", "content": '<svg xmlns="http://www.w3.org/2000/svg"></svg>'},
+        ]
+
+        self.generate()
+
+        self.ports.save_version.assert_called_once()
 
     def test_retries_tailwind_import_and_saves_clean_second_generation(self):
         invalid = dict(self.output)

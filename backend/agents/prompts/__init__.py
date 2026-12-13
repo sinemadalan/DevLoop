@@ -35,8 +35,9 @@ or fix, return only files to write or replace and list removals in deleted_paths
 behavior. Use complete file contents, including for changed files. Provide src/main.tsx if it does
 not already exist. The fixed index.html loads that entry and supplies a root element with id root.
 
-Do not use Tailwind, any CSS framework, or any npm packages; write plain CSS. Use only the provided
-React and React DOM runtime packages and browser APIs. Put application files in src and
+Do not use Tailwind, any CSS framework, or any npm packages; write plain CSS. Do not use CDNs,
+external URLs, or web-hosted fonts. Use only the provided React and React DOM runtime packages and
+browser APIs. Put application files in src and
 UTF-8 text assets in public/assets. Use relative imports for local files and use
 import.meta.env.BASE_URL for URLs to public assets. The build and preview may run under a version
 prefix. Use hash routing for application pages, such as #/discover for the logical route /discover,
