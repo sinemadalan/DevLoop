@@ -20,9 +20,11 @@ if TYPE_CHECKING:
 
 
 ASSERTIONS = {"visible", "role", "text", "count", "columns", "no_overlap", "no_overflow", "focus"}
-ACTION_STRINGS = {
+INTEGER_ACTION_MINIMUMS = {"count": 0, "columns": 1}
+ACTION_FIELDS = {
     "open": ("route",), "reload": (), "no_overflow": (), "press": ("key",), "role": ("role", "name"),
-    **dict.fromkeys(("click", "visible", "focus", "no_overlap", "count", "columns"), ("selector",)),
+    **dict.fromkeys(("click", "visible", "focus", "no_overlap"), ("selector",)),
+    **dict.fromkeys(INTEGER_ACTION_MINIMUMS, ("selector", "value")),
     **dict.fromkeys(("fill", "select", "text"), ("selector", "value")),
 }
 NO_ARGUMENT_ACTIONS = {"reload", "no_overflow"}
@@ -33,16 +35,18 @@ ACTION_RESPONSE_SCHEMA = {
             "properties": {
                 "type": {"type": "string", "enum": [kind]},
                 **{
-                    field: {
-                        "type": "integer" if field == "value" and kind in ("count", "columns") else "string"
-                    }
+                    field: (
+                        {"type": "integer", "minimum": INTEGER_ACTION_MINIMUMS[kind]}
+                        if field == "value" and kind in INTEGER_ACTION_MINIMUMS
+                        else {"type": "string"}
+                    )
                     for field in fields
                 },
             },
             "required": ["type", *fields],
             "additionalProperties": False,
         }
-        for kind, fields in ACTION_STRINGS.items()
+        for kind, fields in ACTION_FIELDS.items()
     ],
 }
 TEST_PLAN_RESPONSE_SCHEMA: JsonObject = {
@@ -83,7 +87,7 @@ MAX_REFERENCE_BYTES = 12 * 1024 * 1024
 def _normalize_action(action: object) -> object:
     if not isinstance(action, dict) or "type" in action:
         return action
-    kinds = [kind for kind in ACTION_STRINGS if kind in action]
+    kinds = [kind for kind in ACTION_FIELDS if kind in action]
     if len(kinds) != 1:
         return action
 
@@ -96,7 +100,7 @@ def _normalize_action(action: object) -> object:
     if isinstance(value, dict):
         normalized = value | normalized
     else:
-        fields = ACTION_STRINGS[kind]
+        fields = ACTION_FIELDS[kind]
         if fields:
             normalized.setdefault(fields[0], value)
     normalized["type"] = kind
@@ -128,20 +132,18 @@ def _validate_actions(check: JsonObject) -> None:
     types = set()
     for action in actions:
         kind = action.get("type") if isinstance(action, dict) else None
-        if not isinstance(kind, str) or kind not in ACTION_STRINGS:
+        if not isinstance(kind, str) or kind not in ACTION_FIELDS:
             raise SchemaError("Tester plan has an unsupported browser action.")
         types.add(kind)
-        for name in ACTION_STRINGS[kind]:
+        for name in ACTION_FIELDS[kind]:
             value = action.get(name)
-            if not isinstance(value, str) or (not value.strip() and (name != "value" or kind == "text")):
+            if name == "value" and kind in INTEGER_ACTION_MINIMUMS:
+                if type(value) is not int or value < INTEGER_ACTION_MINIMUMS[kind]:
+                    raise SchemaError(f"Tester action {kind} requires a valid integer value.")
+            elif not isinstance(value, str) or (not value.strip() and (name != "value" or kind == "text")):
                 raise SchemaError(f"Tester action {kind} requires a valid {name}.")
         if kind == "open" and not PREVIEW_ROUTE.fullmatch(action["route"]):
             raise SchemaError("Tester navigation must use a route relative to the preview.")
-        if kind in ("count", "columns"):
-            minimum = 0 if kind == "count" else 1
-            value = action.get("value")
-            if type(value) is not int or value < minimum:
-                raise SchemaError(f"Tester action {kind} requires a valid integer value.")
     if check["method"] == "browser" and not types & ASSERTIONS:
         raise SchemaError("A browser check must contain an assertion.")
 
