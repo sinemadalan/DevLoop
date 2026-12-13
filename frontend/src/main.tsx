@@ -116,6 +116,13 @@ function App() {
 function Workspace({ project, t }: { project: Project; t: Translate }) {
   const [prompt, edit] = useState("");
   const [image, attach] = useState<File>();
+  const [reference, setReference] = useState("");
+  useEffect(() => {
+    if (!image) { setReference(""); return; }
+    const url = URL.createObjectURL(image);
+    setReference(url);
+    return () => URL.revokeObjectURL(url);
+  }, [image]);
   const [version, selectVersion] = useState("");
   const [run, setRun] = useState(
     mock ? "" : (runTracker(base, project.id).activeRun() ?? ""),
@@ -196,6 +203,13 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           base={base}
           refresh={status}
         />
+        {reference && <img className="attachment" src={reference} alt={t("Seçilen referans", "Selected reference")} />}
+        <select aria-label={t("Örnek istek", "Sample prompt")} value="" onChange={e=>edit(e.target.value)}>
+          <option value="">{t("Örnek istek seç", "Choose a sample prompt")}</option>
+          {[t("Görev ekleme, tamamlama ve filtreleme içeren iki sayfalı görev listesi yap.", "Build a two-page task list with creation, completion and filtering."),
+            t("Koyu temalı etkinlik keşfi oluştur. Detay, favoriler ve kategori filtresi ekle.", "Create a dark event explorer with details, favorites and category filters."),
+            t("Arama ve ürün detayları içeren bir katalog oluştur.", "Create a searchable catalog with product details.")].map(text=><option key={text}>{text}</option>)}
+        </select>
         <form
           className="composer"
           onSubmit={(e) => {
@@ -209,7 +223,12 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
               type="file"
               aria-label={t("Görsel ekle", "Attach image")}
               accept="image/png,image/jpeg,image/webp"
-              onChange={(e) => attach(e.target.files?.[0])}
+              onChange={(e) => {
+                const file=e.target.files?.[0];
+                e.target.value="";
+                if(!file) return;
+                try {prepareSubmission(base,project.id,{prompt:"image",image:file});attach(file);fail(null)}catch(err){fail(err)}
+              }}
             />
           </label>
           {image && (

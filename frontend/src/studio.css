@@ -283,3 +283,4 @@ a {
     grid-template-columns: 1fr;
   }
 }
+.attachment { max-width: 140px; max-height: 96px; object-fit: contain; }
