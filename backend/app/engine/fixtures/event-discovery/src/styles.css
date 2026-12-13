@@ -1,0 +1,23 @@
+:root {
+  color-scheme: dark;
+  color: #f1f5f9;
+  background: #0e1420;
+  font: 16px/1.5 system-ui, sans-serif;
+}
+body { margin: 0; }
+main { max-width: 64rem; margin: 0 auto; padding: 1.5rem; }
+nav, .filters { display: flex; flex-wrap: wrap; gap: .75rem; margin-bottom: 1.5rem; }
+a { color: #c4d5ff; }
+nav a { padding: .5rem .75rem; }
+nav a[aria-current="page"] { background: #283955; border-radius: .4rem; }
+h1 { font-size: clamp(2rem, 6vw, 4rem); letter-spacing: -.04em; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; }
+.card { background: #1b2739; border: 1px solid #38465f; border-top: .25rem solid var(--accent); padding: 1.25rem; border-radius: .8rem; }
+.music { --accent: #f4a4ce; }
+.design { --accent: #a5ccff; }
+.art { --accent: #b6e8ba; }
+.category { color: var(--accent); font-weight: 600; }
+.date-badge { display: inline-block; border-radius: 1rem; background: #31466a; padding: .2rem .65rem; }
+button { font: inherit; color: inherit; background: #24354f; border: 1px solid #657898; border-radius: .4rem; padding: .4rem .7rem; cursor: pointer; }
+button[aria-pressed="true"] { background: #c4d5ff; color: #0e1420; }
+@media (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } }

@@ -1,0 +1,56 @@
+{
+  "version_id": "2679d435-b8d3-42f5-8ac9-0e3f12efe0fe",
+  "preview_status": 307,
+  "base": "http://localhost:8001/v/2679d435-b8d3-42f5-8ac9-0e3f12efe0fe/",
+  "routes": [
+    {
+      "route": "#/",
+      "viewport": "desktop",
+      "http": 200,
+      "url": "http://localhost:8001/v/2679d435-b8d3-42f5-8ac9-0e3f12efe0fe/#/",
+      "text_chars": 1151,
+      "first_text": "Planla & YapGörev Yönetimi İki Sayfalı Görev ve Arşiv Sistemi Görevlerim2Tamamlananlar2 ",
+      "horizontal_overflow": false,
+      "console_errors": [
+        "Loading the script 'https://cdn.tailwindcss.com/' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked.",
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "screenshot": "pilot-a-v2-root-desktop.png"
+    },
+    {
+      "route": "#/tamamlananlar",
+      "viewport": "desktop",
+      "http": null,
+      "url": "http://localhost:8001/v/2679d435-b8d3-42f5-8ac9-0e3f12efe0fe/#/tamamlananlar",
+      "text_chars": 958,
+      "first_text": "Planla & YapGörev Yönetimi İki Sayfalı Görev ve Arşiv Sistemi Görevlerim2Tamamlananlar2 ",
+      "horizontal_overflow": false,
+      "console_errors": [],
+      "screenshot": "pilot-a-v2-tamamlananlar-desktop.png"
+    },
+    {
+      "route": "#/",
+      "viewport": "mobile",
+      "http": 200,
+      "url": "http://localhost:8001/v/2679d435-b8d3-42f5-8ac9-0e3f12efe0fe/#/",
+      "text_chars": 1151,
+      "first_text": "Planla & YapGörev Yönetimi İki Sayfalı Görev ve Arşiv Sistemi Görevlerim2Tamamlananlar2 ",
+      "horizontal_overflow": false,
+      "console_errors": [
+        "Loading the script 'https://cdn.tailwindcss.com/' violates the following Content Security Policy directive: \"script-src 'self'\". Note that 'script-src-elem' was not explicitly set, so 'script-src' is used as a fallback. The action has been blocked."
+      ],
+      "screenshot": "pilot-a-v2-root-mobile.png"
+    },
+    {
+      "route": "#/tamamlananlar",
+      "viewport": "mobile",
+      "http": null,
+      "url": "http://localhost:8001/v/2679d435-b8d3-42f5-8ac9-0e3f12efe0fe/#/tamamlananlar",
+      "text_chars": 958,
+      "first_text": "Planla & YapGörev Yönetimi İki Sayfalı Görev ve Arşiv Sistemi Görevlerim2Tamamlananlar2 ",
+      "horizontal_overflow": false,
+      "console_errors": [],
+      "screenshot": "pilot-a-v2-tamamlananlar-mobile.png"
+    }
+  ]
+}

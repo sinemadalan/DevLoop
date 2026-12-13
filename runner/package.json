@@ -1,0 +1,8 @@
+{
+  "name": "devloop-runner",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "playwright": "1.66.0"
+  }
+}
