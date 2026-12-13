@@ -1,8 +1,10 @@
 import asyncio
 from datetime import UTC, datetime
+import json
 import os
 from time import sleep
 
+from pydantic import SecretStr
 import pytest
 from sqlalchemy import select
 
@@ -243,3 +245,51 @@ async def test_worker_emits_planning_after_silent_child(client, queued_run, sess
     finally:
         await client.post(f"/runs/{queued_run}/cancel")
         await run
+
+
+async def test_real_pipeline_sees_settings_from_dotenv(
+    client, project, session_factory, settings, tmp_path, monkeypatch,
+):
+    """.env values reach the engine, which reads os.environ, only in the run child."""
+    agents = tmp_path / "agents"
+    agents.mkdir()
+    (agents / "__init__.py").touch()
+    seen = tmp_path / "seen.json"
+    (agents / "pipeline.py").write_text(f"""
+import json, os
+
+from app.engine.contract import RunOutcome
+
+def run_pipeline(context, ports, runner):
+    names = ("MODEL_PROVIDER", "MODEL_ID", "MODEL_API_KEY", "PROVIDER_TIMEOUT_SEC", "RUN_TIMEOUT_SEC")
+    with open({str(seen)!r}, "w") as handle:
+        json.dump({{name: os.environ.get(name) for name in names}}, handle)
+    return RunOutcome("failed", None, None, {{"code": "INTERNAL", "message": "probe"}})
+""")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    for name in ("MODEL_PROVIDER", "MODEL_ID", "MODEL_API_KEY", "PROVIDER_TIMEOUT_SEC", "RUN_TIMEOUT_SEC"):
+        monkeypatch.delenv(name, raising=False)
+    settings.pipeline_mode = "real"
+    settings.model_provider = "gemini"
+    settings.model_api_key = SecretStr("test-only-key")
+    settings.provider_timeout_sec = 7
+    accepted = await client.post(
+        f"/projects/{project['id']}/runs",
+        headers={"Idempotency-Key": "real-env"},
+        files={"prompt": (None, "Ortam denemesi")},
+    )
+    run_id = accepted.json()["run_id"]
+    await asyncio.to_thread(worker.run_once, session_factory, settings, _AvailableSandbox())
+    assert json.loads(seen.read_text()) == {
+        "MODEL_PROVIDER": "gemini", "MODEL_ID": "test-model", "MODEL_API_KEY": "test-only-key",
+        "PROVIDER_TIMEOUT_SEC": "7", "RUN_TIMEOUT_SEC": "30",
+    }
+    assert "MODEL_API_KEY" not in os.environ
+    run = await _run_state(client, run_id)
+    assert "test-only-key" not in json.dumps(run)
+
+
+def test_engine_environment_omits_unset_values(settings):
+    assert worker.engine_environment(settings) == {
+        "MODEL_ID": "test-model", "PROVIDER_TIMEOUT_SEC": "120", "RUN_TIMEOUT_SEC": "30",
+    }

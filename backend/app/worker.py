@@ -1,5 +1,6 @@
 import logging
 import multiprocessing
+import os
 import signal
 from time import monotonic, sleep
 
@@ -138,6 +139,22 @@ def recover_interrupted(session_factory: sessionmaker[Session], settings: Settin
     return len(run_ids)
 
 
+def engine_environment(settings: Settings) -> dict[str, str]:
+    """Settings the real engine reads from os.environ.
+
+    Settings also loads the repository .env file, which pydantic does not put
+    into the process environment; the engine would otherwise see no model key.
+    """
+    values = {
+        "MODEL_PROVIDER": settings.model_provider,
+        "MODEL_ID": settings.model_id,
+        "MODEL_API_KEY": settings.model_api_key.get_secret_value() if settings.model_api_key else None,
+        "PROVIDER_TIMEOUT_SEC": str(settings.provider_timeout_sec),
+        "RUN_TIMEOUT_SEC": str(settings.run_timeout_sec),
+    }
+    return {key: value for key, value in values.items() if value}
+
+
 def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) -> None:
     engine = build_engine(settings.database_url)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
@@ -172,6 +189,9 @@ def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) ->
         elif mode == "recorded":
             pipeline = FixturePipeline(settings.data_dir, settings.run_timeout_sec).run_pipeline
         else:
+            # Only this run's child process gets the values; sandbox containers
+            # receive nothing from the host environment.
+            os.environ.update(engine_environment(settings))
             try:
                 from agents.pipeline import run_pipeline as pipeline
             except ImportError:
