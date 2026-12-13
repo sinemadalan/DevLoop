@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     model_api_key: SecretStr | None = None
     run_timeout_sec: PositiveInt = 1800
     provider_timeout_sec: PositiveInt = 300
+    sandbox_timeout_sec: PositiveInt = 300
     pipeline_mode: Literal["fake", "fixture", "real"] = "fake"
 
     @field_validator("data_dir")

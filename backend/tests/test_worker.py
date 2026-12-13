@@ -261,18 +261,19 @@ import json, os
 from app.engine.contract import RunOutcome
 
 def run_pipeline(context, ports, runner):
-    names = ("MODEL_PROVIDER", "MODEL_ID", "MODEL_API_KEY", "PROVIDER_TIMEOUT_SEC", "RUN_TIMEOUT_SEC")
+    names = ("MODEL_PROVIDER", "MODEL_ID", "MODEL_API_KEY", "PROVIDER_TIMEOUT_SEC", "RUN_TIMEOUT_SEC", "SANDBOX_TIMEOUT_SEC")
     with open({str(seen)!r}, "w") as handle:
         json.dump({{name: os.environ.get(name) for name in names}}, handle)
     return RunOutcome("failed", None, None, {{"code": "INTERNAL", "message": "probe"}})
 """)
     monkeypatch.syspath_prepend(str(tmp_path))
-    for name in ("MODEL_PROVIDER", "MODEL_ID", "MODEL_API_KEY", "PROVIDER_TIMEOUT_SEC", "RUN_TIMEOUT_SEC"):
+    for name in ("MODEL_PROVIDER", "MODEL_ID", "MODEL_API_KEY", "PROVIDER_TIMEOUT_SEC", "RUN_TIMEOUT_SEC", "SANDBOX_TIMEOUT_SEC"):
         monkeypatch.delenv(name, raising=False)
     settings.pipeline_mode = "real"
     settings.model_provider = "gemini"
     settings.model_api_key = SecretStr("test-only-key")
     settings.provider_timeout_sec = 7
+    settings.sandbox_timeout_sec = 11
     accepted = await client.post(
         f"/projects/{project['id']}/runs",
         headers={"Idempotency-Key": "real-env"},
@@ -282,7 +283,7 @@ def run_pipeline(context, ports, runner):
     await asyncio.to_thread(worker.run_once, session_factory, settings, _AvailableSandbox())
     assert json.loads(seen.read_text()) == {
         "MODEL_PROVIDER": "gemini", "MODEL_ID": "test-model", "MODEL_API_KEY": "test-only-key",
-        "PROVIDER_TIMEOUT_SEC": "7", "RUN_TIMEOUT_SEC": "30",
+        "PROVIDER_TIMEOUT_SEC": "7", "RUN_TIMEOUT_SEC": "30", "SANDBOX_TIMEOUT_SEC": "11",
     }
     assert "MODEL_API_KEY" not in os.environ
     run = await _run_state(client, run_id)
@@ -292,4 +293,5 @@ def run_pipeline(context, ports, runner):
 def test_engine_environment_omits_unset_values(settings):
     assert worker.engine_environment(settings) == {
         "MODEL_ID": "test-model", "PROVIDER_TIMEOUT_SEC": "300", "RUN_TIMEOUT_SEC": "30",
+        "SANDBOX_TIMEOUT_SEC": "300",
     }
