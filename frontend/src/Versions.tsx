@@ -318,8 +318,8 @@ export function Versions({
                 ))}
             </>
           )}
-          {tab === "diff" &&
-            (changes ? (
+          {tab === "diff" && !error &&
+            (changes && changes.changes.length > 0 ? (
               changes.changes.map((c) => (
                 <section key={c.path}>
                   <h3>{c.path}</h3>
@@ -327,7 +327,10 @@ export function Versions({
                 </section>
               ))
             ) : (
-              <p>{t("Gösterilecek fark yok.", "No changes to show.")}</p>
+              <p>{changes
+                ? t("Bu sürümde dosya değişikliği yok.", "No files changed in this version.")
+                : mock ? t("Bu sürüm için örnek fark kaydı yok.", "No sample diff is available for this version.")
+                       : t("Farklar yükleniyor…", "Loading changes…")}</p>
             ))}
         </>
       )}
