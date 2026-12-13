@@ -119,7 +119,9 @@ class PipelineTests(unittest.TestCase):
         mocks["run_checks"].side_effect = self._success_result
         mocks["build_report"].side_effect = self._build_report
 
-    def _save_generated_version(self, ctx, spec, provider, ports, *, round_number, correction_version_id, findings):
+    def _save_generated_version(
+        self, ctx, spec, provider, ports, *, test_plan, round_number, correction_version_id, findings,
+    ):
         return ports.save_version(
             template_files() | {"src/main.tsx": "export {};"}, spec, f"round {round_number}",
             correction_version_id, round_number,
@@ -204,6 +206,8 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(mocks["run_checks"].call_args_list[0].args[1], mocks["run_checks"].call_args_list[1].args[1])
         self.assertEqual(mocks["generate_version"].call_args_list[1].kwargs["correction_version_id"], "v1")
         self.assertIn("Two columns", " ".join(mocks["generate_version"].call_args_list[1].kwargs["findings"]))
+        for call in mocks["generate_version"].call_args_list:
+            self.assertEqual(call.kwargs["test_plan"], self.test_plan)
 
     def test_unavailable_sandbox_stops_before_any_model_work(self):
         self.runner.available.return_value = False

@@ -42,6 +42,7 @@ def generate_version(
     provider: GeminiProvider,
     ports: Ports,
     *,
+    test_plan: JsonObject,
     round_number: int = 0,
     correction_version_id: str | None = None,
     findings: Sequence[str] = (),
@@ -56,7 +57,7 @@ def generate_version(
     if base is not None and base.plan is not None:
         requirement_ids.update(item["id"] for item in base.plan.get("requirements", []))
 
-    prompt: JsonObject = {"request": ctx.prompt, "design_spec": plan}
+    prompt: JsonObject = {"request": ctx.prompt, "design_spec": plan, "test_plan": test_plan}
     if base is not None:
         prompt["previous_files"] = base_files
     if correction_version_id is not None:
