@@ -30,6 +30,7 @@ async def versions(session_factory, settings, project, queued_run, tmp_path):
     (dist / "assets").mkdir(parents=True)
     (dist / "index.html").write_text("<main>Preview for DevLoop</main>")
     (dist / "assets" / "app.js").write_text("console.log('ok');")
+    (dist / "assets" / "app.css").write_text("body { color: white; }")
     ports.save_build(second.id, str(dist))
     report["version_id"] = second.id
     ports.save_report(second.id, report, [
@@ -140,8 +141,12 @@ async def test_preview_serves_dist_and_spa_with_security_headers(settings, versi
         assert page.headers["x-content-type-options"] == "nosniff"
         assert page.headers["referrer-policy"] == "no-referrer"
         assert "set-cookie" not in page.headers
-        asset = await preview.get(f"{url}/assets/app.js")
-        assert asset.status_code == 200 and asset.text == "console.log('ok');"
+        assert "access-control-allow-origin" not in page.headers
+        for resource, content in (("app.js", "console.log('ok');"), ("app.css", "body { color: white; }")):
+            asset = await preview.get(f"{url}/assets/{resource}", headers={"Origin": "null"})
+            assert asset.status_code == 200 and asset.text == content
+            assert asset.headers["access-control-allow-origin"] == "*"
+            assert "access-control-allow-credentials" not in asset.headers
         fallback = await preview.get(f"{url}/events/5")
         assert fallback.status_code == 200 and fallback.content == page.content
         for path in (f"{url}/missing.js", f"{url}/%2e%2e/index.html", f"/v/{uuid4()}/", f"/v/{first.id}/"):

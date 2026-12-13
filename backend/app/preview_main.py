@@ -60,7 +60,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if PurePosixPath(name).suffix:
                 raise HTTPException(404, "Preview file not found.")
             file = directory / "index.html"
-        return FileResponse(file)
+        response = FileResponse(file)
+        if response.media_type not in {"text/html", "application/xhtml+xml"}:
+            # Sandboxed preview iframes load Vite assets with an opaque origin.
+            response.headers["Access-Control-Allow-Origin"] = "*"
+        return response
 
     return app
 
