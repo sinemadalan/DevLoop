@@ -31,9 +31,40 @@ FakePipeline'ı child process'te çalıştırır.
 | Kontrol | Komut | Beklenen | Gözlenen |
 | --- | --- | --- | --- |
 | Fixture run | `./scripts/scenario_f.sh` | Docker kullanılabilir, run `recorded` ve `completed` | `isolation_available=true`, `run=completed mode=recorded` |
-| ZIP manifesti ve içerik | Aynı komut | `DEVLOOP_VERSION.json` içindeki sürüm run ile eşleşir, `node_modules` ve `.env*` dışarıda kalır | `manifest version_id=41ede0c4-a13a-400c-a614-05758cbbec1a eşleşti; node_modules ve .env yok` |
-| Çevrimdışı kurulum | Aynı komut | `npm ci --offline` ağsız sandbox'ta tamamlanır | `added 20 packages in 557ms` |
+| ZIP manifesti ve içerik | Aynı komut | `DEVLOOP_VERSION.json` içindeki sürüm run ile eşleşir, `node_modules` ve `.env*` dışarıda kalır | `manifest version_id=403ffb15-d66d-4a47-85be-449b1dcf96c2 eşleşti; node_modules ve .env yok` |
+| Çevrimdışı kurulum | Aynı komut | `npm ci --offline` ağsız sandbox'ta tamamlanır | `added 20 packages in 632ms` |
 | Export build | Aynı komut | `npm run build` çıktısı `dist/index.html` oluşturur | Vite `16 modules transformed`, `F PASS — npm ci --offline ve npm run build (Docker --network none).` |
 
 Docker çalışmadığında betik `F SKIP` döndürür. Bu kabul koşusunda ARM64 Docker
 daemon'ı çalışıyordu ve testler runner imajıyla yürütüldü.
+
+## Temiz klon provası
+
+`3794fdadbe772fd5a94614c8e904a6531bdb2293` commit'i geçici bir dizine
+klonlandı. Başlangıçta klonda `.env` ve `backend/.venv` yoktu. README'deki
+`cp .env.example .env`, `./infra/runner/build.sh` ve
+`PIPELINE_MODE=fixture ./scripts/dev.sh` komutları Python 3.14.6 ve Node
+v25.8.0 olan makinede çalıştırıldı. Ardından README'deki curl komutları uygulandı.
+
+```text
+Health {"status":"ok","pipeline_mode":"real","isolation_available":true}
+SSE queued → planning → testing → completed
+Preview http://localhost:8001/v/1d4826e1-0fd4-438c-90a5-444034d27bb5/ → 200
+Variant diff ['src/dateBadge.ts']
+Ctrl+C → çıkış 0
+```
+
+Chromium'da Keşfet sayfası üç kart gösterdi. Doğrudan etkinlik ayrıntı adresi
+açıldı. İkinci sürüm üç tarih rozeti gösterdi. `Ctrl+C` sonrasında API, worker
+ve preview kapandı.
+
+`docker compose up --build` provasında üç servis de çalıştı. Health
+`pipeline_mode=fake` ve `isolation_available=false` döndürdü. Worker'ın
+bağlantıları arasında Docker soketi yoktu.
+
+Geçici bir veri diziniyle provada `./scripts/reset-data.sh` reddedilen
+onaydan sonra veriyi bıraktı. `./scripts/reset-data.sh --yes` veri dizinini,
+ayrı konumdaki SQLite dosyasını ve WAL dosyasını sildi.
+
+Son koşuda `pytest -q` ile 94 backend testi ve frozen fixture tutarlılık
+kontrolünde 4 test geçti.

@@ -6,7 +6,7 @@ DevLoop, web uygulaması sürümleri üretmek, sürümleri karşılaştırmak ve
 ## Önkoşullar
 
 - Python 3.11 veya üzeri, Git ve curl
-- Frontend veya kaynak projeler için Node.js 20.19 veya üzeri
+- Frontend veya kaynak projeler için Node.js 20.19+ (20.x) ya da 22.12+
 - Fixture ve real modları için çalışan Docker ve Buildx
 
 [Docker Desktop kurulumu](https://docs.docker.com/get-docker/) ·
@@ -109,4 +109,4 @@ Kişi 3 şablonu bitirince runner imajı yeniden build edilecek.
 - [Pipeline arayüzü](contracts/engine.md)
 - [Backend kabul kontrolü](docs/backend-acceptance.md)
 
-Demo commit: doğrulama bekliyor
+Demo commit: 3794fdadbe772fd5a94614c8e904a6531bdb2293
