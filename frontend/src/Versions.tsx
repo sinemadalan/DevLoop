@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Maximize2, Minimize2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Monitor, Smartphone, Heart, Eye, Code2, ListChecks, GitCompareArrows, MapPin } from "lucide-react";
 import { httpClient } from "./api/client";
@@ -103,6 +104,13 @@ export function Versions({
   const [items, setItems] = useState<Version[]>([]);
   const [tab, setTab] = useState<Tab>("preview");
   const [mobile, size] = useState(false);
+  const frame = useRef<HTMLDivElement>(null);
+  const [expanded, expand] = useState(false);
+  useEffect(()=>{
+    const sync=()=>expand(!!frame.current && document.fullscreenElement===frame.current);
+    document.addEventListener("fullscreenchange",sync);
+    return ()=>document.removeEventListener("fullscreenchange",sync);
+  },[]);
   const [file, pick] = useState("");
   const [paths, setPaths] = useState<string[]>([]);
   const [content, show] = useState("");
@@ -235,10 +243,14 @@ export function Versions({
       ) : (
         <>
           {tab === "preview" && (
-            <>
+            <div className="preview-stage" ref={frame}>
               <div className="device-picker" role="group" aria-label={t("Önizleme boyutu", "Preview size")}>
                 <button aria-pressed={!mobile} onClick={() => size(false)}><Monitor size={16}/>{t("Masaüstü", "Desktop")}</button>
                 <button aria-pressed={mobile} onClick={() => size(true)}><Smartphone size={16}/>{t("Mobil", "Mobile")}</button>
+                {document.fullscreenEnabled && <button aria-pressed={expanded} onClick={async()=>{try{if(expanded) await document.exitFullscreen();else await frame.current?.requestFullscreen()}catch{fail(true)}}}>
+                  {expanded?<Minimize2 size={16}/>:<Maximize2 size={16}/>}
+                  {expanded?t("Tam ekrandan çık","Exit full screen"):t("Tam ekran","Full screen")}
+                </button>}
               </div>
               <div className={reference ? "comparison" : ""}>
               {reference && <figure><figcaption>{t("Seçilen referans","Selected reference")}</figcaption><img src={reference} alt={t("Referans görsel","Reference image")}/></figure>}
@@ -254,7 +266,7 @@ export function Versions({
                 )}
               </div>
               </div>
-            </>
+            </div>
           )}
           {tab === "code" && (
             <>
@@ -276,10 +288,11 @@ export function Versions({
               <p>
                 {t("Tur", "Round")} {report.round} · {report.duration_ms} ms
               </p>
-              {report.checks.map((c) => (
+              <strong>{report.checks.filter(c=>c.status==="passed").length}/{report.checks.length} {t("kontrol geçti","checks passed")}</strong>
+              {[...report.checks].sort((a,b)=>Number(b.status==="failed")-Number(a.status==="failed")).map((c) => (
                 <details key={c.id}>
                   <summary>
-                    {c.requirement_id} · {c.status}
+                    {c.requirement_id} · {versionState(c.status)}
                   </summary>
                   <p>
                     {t("Beklenen", "Expected")} · {c.expected}
@@ -287,6 +300,7 @@ export function Versions({
                   <p>
                     {t("Gözlenen", "Observed")} · {c.observed}
                   </p>
+                  {!mock && c.evidence_ids.map(id=><p key={id}><a href={root+"/artifacts/"+encodeURIComponent(id)}>{report.artifacts.find(a=>a.id===id)?.path ?? t("Kanıtı aç","Open evidence")}</a></p>)}
                 </details>
               ))}
               <details><summary>{t("Tasarım planı","Design plan")}</summary>

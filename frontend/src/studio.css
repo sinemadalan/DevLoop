@@ -365,3 +365,5 @@ header button .current-lang { color: #efe7ff; background: #534337; border-radius
 .version-caption { color:#d9cbe7; }
 @media(max-width:600px){#version-history{width:100%}.history{display:flex;gap:4px;align-items:center;margin-top:0}.history button{width:auto}.history h3{margin-right:6px}}
 
+.preview-stage:fullscreen { background:#102b30; overflow:auto; padding:16px; }
+.preview-stage:fullscreen iframe { height:calc(100dvh - 96px); }
