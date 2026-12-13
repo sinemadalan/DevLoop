@@ -497,3 +497,92 @@ aynı referans ve prompt gönderildi.
 inceleme beklerken başarısız zorunlu kontrolün düzeltme turuna girdiğini ve
 kontrol geçtikten sonra `REVIEW_REQUIRED` döndüğünü doğruladı. B6 bunu
 gerçek model ve tarayıcıyla sınama aşamasına ulaşamadı.
+
+### Tur 8 — C tekrar ve B7
+
+13 Aralık 2026. AI commit'i `687647561bad99a3a6ea97692cc6f7bd10d42188`
+`integration/day1` dalına `aecfc80` ile alındı. Altı değişen dosyanın
+tamamı `backend/agents/` altında. Backend'de 157 test ve 53 alt test geçti.
+Aktif run bulunmadığında backend gerçek modda yeniden başlatıldı.
+`/health` sonucu `{"status":"ok","pipeline_mode":"real","isolation_available":true}`.
+Tek `generate_json` isteği HTTP 200 döndü ve beklenen JSON 53,26 sn'de
+doğrulandı. İki pilotun modeli `gemini-3.8-flash`.
+
+| Senaryo | Run | Round'lar | Süre | Sonuç |
+| --- | --- | --- | --- | --- |
+| C tekrar | `2ddb07d6-07a6-4b56-a00e-beee82541aad` | 0 | 458,0 sn | `completed` |
+| B7 | `a5454b97-9ec7-4b46-8df8-37f6416151de` | 0 | 361,1 sn | `failed / REVIEW_REQUIRED` (beklenen) |
+
+| Sürüm | Senaryo | Round | Durum | Build | p / f / nr / rr | fix_rounds |
+| --- | --- | --- | --- | --- | --- | --- |
+| `51b0563b-8910-45d8-8014-ba9b59618b01` | C | 0 | `passed` | `passed` | 8 / 0 / 0 / 0 | 0 |
+| `38ab376f-89f7-4282-8db9-ed5c9ff51d53` | B7 | 0 | `review_required` | `passed` | 8 / 0 / 0 / 1 | 0 |
+
+#### C — B5 üzerine tarih rozeti
+
+- Proje `465d3a3b-2404-4ff0-9b42-08047b7b4515`. İstek
+  `Kartlara tarih rozeti ekle.` prompt'u, base
+  `d380d4cc-13b1-4df9-8b88-f99695d23103` ve görselsiz gönderildi.
+  `reference_url=null`. SSE `queued → planning → coding → testing → completed`
+  sırasıyla kapandı (seq 1–5). Planlama 175 sn, kod üretimi 279 sn, build ve
+  kontroller yaklaşık 4 sn sürdü.
+- Yeni Version ve diff aynı base kimliğini döndürdü. Diff'te eklenen veya
+  silinen dosya yok, dokuz değişen dosya var. Tarih rozeti `EventCard.tsx`,
+  `HeroFeaturedCard.tsx` ve `EventDetailPage.tsx` bileşenlerinde,
+  tarih değerleri `src/data/eventsData.ts` içinde. Keşif önizlemesinde
+  `date-badge-1` öğesi `24 Mayıs Cuma` gösterdi. Base sürümün kartlarında
+  kategori rozeti gözlendi, tarih rozeti yoktu.
+- R2 kategori filtresi, R5 favori ekleme ve kalıcılık, R6 favoriler listesi
+  ve R8 tarih rozeti dahil sekiz kontrol geçti. `fix_rounds=0`,
+  `expectation_changes=[]`.
+- Base ve yeni sürüm `#/discover` önizlemeleri masaüstü ve mobilde HTTP 200
+  döndü, yatay taşma görülmedi. Her iki sürümde masaüstü konsolunda bir
+  kaynak 404'ü, mobilde konsol hatası yoktu. Revizyon tamamlandıktan sonra
+  yeniden alınan base ekran görüntüleri mevcut dosyalarla bayt düzeyinde aynı.
+- Revizyon etkinlik veri kimliklerini de değiştirdi. Örnek olarak base'deki
+  `istanbul-yayli` yeni sürümde `1` oldu. Veri kaydı sayısı 8'den 7'ye indi.
+  Bu ek değişiklikler tarih rozeti isteğinin kapsamını aşıyor.
+
+[Eski masaüstü](demo/real-pilot/pilot-c-old-discover-desktop.png) ·
+[Eski mobil](demo/real-pilot/pilot-c-old-discover-mobile.png) ·
+[Yeni masaüstü](demo/real-pilot/pilot-c-new-discover-desktop.png) ·
+[Yeni mobil](demo/real-pilot/pilot-c-new-discover-mobile.png)
+
+#### B7 — Gece Atlası
+
+- Proje `7e46fea6-0be7-48d3-9f5f-7c7be522707a`. B6 ile aynı prompt ve
+  `docs/demo/reference-dark.png` kullanıldı. Referans PNG 1536 × 1024 ve
+  1.985.473 bayt. B7, C'nin terminal durumundan 60,5 sn sonra kuyruğa alındı.
+  SSE `queued → planning → coding → testing → failed` sırasıyla kapandı
+  (seq 1–5). Planlama 150 sn, kod üretimi 162 sn, test ve görsel
+  inceleme aşaması 49 sn sürdü.
+- Sekiz zorunlu tarayıcı kontrolü geçti. Görsel R3 `review_required`
+  döndü ve run beklenen `error.code=REVIEW_REQUIRED` ile sonlandı.
+  Başarısız tarayıcı kontrolü olmadığı için düzeltme turu tetiklenmedi.
+  `expectation_changes=[]`.
+- R6, B7 planında etkinlik detayına ait ve geçti. B5'teki favori listesi
+  kontrolü B7'de R5 olarak adlandırıldı. Bu kontrol `#/discover` açıyor,
+  `favorite-btn-hero` ile favori ekliyor, `nav-favorites` ile listeye
+  geçiyor ve `favorite-card-hero` öğesini doğruluyor. Ardından favoriyi
+  kaldırıp boş durumu doğruluyor. Boş listeyi sınayan ayrı R5 ve kalıcılığı
+  sınayan R4 de geçti.
+- R3 görsel kontrolündeki iki kanıt API üzerinden HTTP 200 döndü.
+  Tarayıcı ekran görüntüsü `28e02517-9725-42c5-8e79-f40106956c56`
+  (1440 × 900). Referans `d8183580-bf8b-4e27-b45c-9caf0c7a8b7f`
+  (1536 × 1024) ve run referansıyla bayt düzeyinde eşleşiyor. Görsel
+  karşılaştırma hero fotoğrafı yerine koyu bir grafik kullanıldığını ve
+  tarih/konum yerleşiminin referanstan farklı olduğunu kaydetti.
+- `src/` ve `public/` altındaki 14 metin dosyasında harici URL bulunmadı.
+  Keşif, favoriler ve Açık Hava Sineması detayının masaüstü ve mobil
+  önizlemeleri ayrı sayfa yüklemelerinde HTTP 200 döndü. Yatay taşma ve
+  dış origin isteği görülmedi. Keşfin masaüstü konsolunda bir kaynak 404'ü vardı.
+- Alt başlıktaki kaçış karakteri duruyor. Üretilen
+  `src/pages/DiscoverPage.tsx:61` satırındaki `İstanbul\'un` ekrana ters
+  eğik çizgiyle yansıyor. Bu davranış
+  `backend/agents/prompts/__init__.py` içindeki JSX apostrof talimatıyla uyuşmuyor.
+
+| Rota | Masaüstü | Mobil |
+| --- | --- | --- |
+| `#/discover` | [Görüntü](demo/real-pilot/pilot-b7-discover-desktop.png) | [Görüntü](demo/real-pilot/pilot-b7-discover-mobile.png) |
+| `#/favorites` | [Görüntü](demo/real-pilot/pilot-b7-favorites-desktop.png) | [Görüntü](demo/real-pilot/pilot-b7-favorites-mobile.png) |
+| `#/events/acik-hava-sinemasi` | [Görüntü](demo/real-pilot/pilot-b7-events-acik-hava-sinemasi-desktop.png) | [Görüntü](demo/real-pilot/pilot-b7-events-acik-hava-sinemasi-mobile.png) |
