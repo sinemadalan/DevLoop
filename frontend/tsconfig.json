@@ -5,8 +5,9 @@
     "moduleResolution": "Bundler",
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,
-    "strict": true,
+    "jsx": "react-jsx", "types": ["vite/client"], "strict": true,
     "noEmit": true
   },
   "include": ["src"]
 }
+

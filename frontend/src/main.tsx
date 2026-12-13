@@ -1,0 +1,78 @@
+﻿import { useEffect, useRef, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { Layers, Folder, Send, Paperclip, Plus, Activity } from 'lucide-react';
+import { ApiError, createApi, type Project } from './api/client';
+import { prepareSubmission } from './api/submission';
+import { runTracker } from './api/tracking';
+import events from '../../contracts/fixtures/events.json';
+import './studio.css';
+
+export const mock = import.meta.env.VITE_USE_MOCK !== 'false';
+export const base = import.meta.env.VITE_API_BASE_URL ?? 'http://localhost:8000';
+const api = createApi({mode: mock ? 'mock' : 'real', baseUrl: base});
+export type Translate = (tr: string, en: string) => string;
+
+function App() {
+  const [lang, language] = useState(localStorage.getItem('devloop.lang') === 'en' ? 'en' : 'tr');
+  const t: Translate = (tr,en) => lang === 'tr' ? tr : en;
+  const [projects, list] = useState<Project[]>([]);
+  const [selected, select] = useState('');
+  const [name, rename] = useState('');
+  const [adding, add] = useState(false);
+  const [error, fail] = useState<unknown>();
+  useEffect(() => { document.documentElement.lang = lang; localStorage.setItem('devloop.lang', lang); }, [lang]);
+  useEffect(() => { api.listProjects().then(({items}) => {list(items); select(items[0]?.id ?? '')}).catch(fail); }, []);
+  const project = projects.find(item => item.id === selected);
+  return <main><header><strong><Layers size={20}/> DevLoop</strong><span>{t('Çalışma alanı','Workspace')} / {project?.name}</span>
+    <small>{mock ? t('Örnek veri','Demo data') : 'API'}</small><button onClick={()=>language(lang === 'en' ? 'tr' : 'en')}>TR / EN · {lang.toUpperCase()}</button></header>
+    <div className="layout"><aside><div className="section"><h3>{t('Projeler','Projects')}</h3><button aria-label={t('Proje oluştur','Create project')} onClick={()=>add(!adding)}><Plus size={16}/></button></div>
+    {adding && <form onSubmit={async e=>{e.preventDefault(); try {const p=await api.createProject(name);list(prev=>[p,...prev]);select(p.id);rename('');add(false);fail(null)}catch(err){fail(err)}}}>
+    <input autoFocus aria-label={t('Proje adı','Project name')} placeholder={t('Proje adı','Project name')} value={name} onChange={e=>rename(e.target.value)}/><button>{t('Oluştur','Create')}</button></form>}
+    {projects.map(p=><button className={'project '+(p.id===selected?'active':'')} key={p.id} onClick={()=>select(p.id)}><Folder size={15}/>{p.name}</button>)}</aside>
+    {!!error && <p role="alert">{error instanceof ApiError ? error.localize(lang==='en'?'en':'tr') : t('İstek başarısız','Request failed')}</p>}
+    {project && <Workspace key={project.id} project={project} t={t}/>}</div></main>;
+}
+
+function Workspace({project,t}:{project:Project;t:Translate}) {
+  const [prompt,edit]=useState('');
+  const [image,attach]=useState<File>();
+  const [version,selectVersion]=useState('');
+  const [run,setRun]=useState(mock ? '' : runTracker(base,project.id).activeRun() ?? '');
+  const [log,record]=useState<string[]>([]);
+  const [status,stage]=useState('');
+  const [error,fail]=useState<unknown>();
+  const [busy,wait]=useState(false);
+  const retry=useRef<ReturnType<typeof prepareSubmission> | null>(null);
+  useEffect(()=>{retry.current=null},[prompt,image,version]);
+  useEffect(()=>{
+    if(!run) return;
+    const controller=new AbortController();
+    if(mock){
+      const timers=events.map((event,i)=>window.setTimeout(()=>{stage(event.status);record(old=>[...old,event.message])},350*(i+1)));
+      return ()=>timers.forEach(clearTimeout);
+    }
+    runTracker(base,project.id).watch(run,r=>stage(r.status),e=>{stage(e.status);record(old=>[...old,e.message])},s=>{if(s==='reconnecting')stage(s)},controller.signal).catch(err=>{if(!controller.signal.aborted)fail(err)});
+    return ()=>controller.abort();
+  },[run,project.id]);
+  const active=!!run && !['completed','failed','interrupted','cancelled'].includes(status);
+  async function submit(){
+    try {
+      wait(true);fail(null);
+      retry.current ??= prepareSubmission(base,project.id,{prompt,image,baseVersionId:version || undefined});
+      const id=mock ? crypto.randomUUID() : (await retry.current()).run_id;
+      stage('queued');record([]);setRun(id);retry.current=null;
+    } catch(err){fail(err)} finally {wait(false)}
+  }
+  return <><section className="center"><div className="canvas"><h2>{project.name}</h2></div>
+    <form className="composer" onSubmit={e=>{e.preventDefault();void submit()}}>
+    <label title={t('Görsel ekle','Attach image')}><Paperclip size={18}/><input type="file" aria-label={t('Görsel ekle','Attach image')} accept="image/png,image/jpeg,image/webp" onChange={e=>attach(e.target.files?.[0])}/></label>
+    {image && <button type="button" onClick={()=>attach(undefined)}>{image.name} ×</button>}
+    <input aria-label={t('İstek','Prompt')} placeholder={t('Ne oluşturmak istersin?','What would you like to build?')} value={prompt} onChange={e=>edit(e.target.value)}/>
+    <button className="accent" disabled={busy || active}><Send size={16}/>{t('Gönder','Send')}</button></form>
+    {!!error && <p role="alert">{error instanceof ApiError ? error.localize(t('tr','en') as 'tr'|'en') : t('İstek başarısız','Request failed')}</p>}</section>
+    <aside className="right"><h3><Activity size={16}/>{t('Çalışma günlüğü','Activity log')}</h3>
+    <p>{status || t('İstek bekleniyor','Waiting for a request')}</p><ol>{log.map((msg,i)=><li key={i}>{msg}</li>)}</ol>
+    {active && <button onClick={async()=>{try{if(mock){setRun('');stage('cancelled')}else stage((await runTracker(base,project.id).cancel(run)).status)}catch(err){fail(err)}}}>{t('İptal et','Cancel')}</button>}</aside></>;
+}
+createRoot(document.getElementById('root')!).render(<App/>);
+
