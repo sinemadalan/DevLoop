@@ -122,10 +122,13 @@ class CodeGenerationTests(unittest.TestCase):
                     self.generate()
         self.ports.save_version.assert_not_called()
 
-    def test_allows_svg_namespace_url_without_allowing_external_urls_elsewhere(self):
+    def test_allows_w3_namespace_urls_in_inline_svg_and_svg_assets(self):
         self.output["files"] = [
             {"path": "src/main.tsx", "content": "import './App'"},
-            {"path": "src/App.tsx", "content": "export default function App() { return <svg /> }"},
+            {
+                "path": "src/App.tsx",
+                "content": 'export default function App() { return <svg xmlns="http://www.w3.org/2000/svg" /> }',
+            },
             {"path": "src/icon.svg", "content": '<svg xmlns="http://www.w3.org/2000/svg"></svg>'},
         ]
 
