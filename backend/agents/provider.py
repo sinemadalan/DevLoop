@@ -1,0 +1,136 @@
+import base64
+import json
+import os
+from collections.abc import Callable
+from http.client import HTTPSConnection, HTTPException
+from pathlib import Path
+from typing import TypeVar
+from urllib.parse import quote
+
+from .errors import ProviderError, ProviderTimeout, SchemaError
+from .schemas import JsonObject, decode_json_object
+
+
+T = TypeVar("T")
+
+
+class GeminiProvider:
+    def __init__(self, *, model_id: str, api_key: str, timeout_sec: int = 120):
+        self.model_id = model_id.strip().removeprefix("models/")
+        self._api_key = api_key.strip()
+        self.timeout_sec = timeout_sec
+        if not self.model_id or not self._api_key:
+            raise ProviderError("MODEL_ID and MODEL_API_KEY must be configured.")
+        if any(character.isspace() for character in self._api_key) or not self._api_key.isascii():
+            raise ProviderError("MODEL_API_KEY is invalid.")
+        if type(self.timeout_sec) is not int or self.timeout_sec <= 0:
+            raise ProviderError("PROVIDER_TIMEOUT_SEC must be a positive integer.")
+
+    @classmethod
+    def from_env(cls) -> "GeminiProvider":
+        provider = os.environ.get("MODEL_PROVIDER", "").strip().lower() or "gemini"
+        if provider != "gemini":
+            raise ProviderError("Unsupported MODEL_PROVIDER.")
+        try:
+            timeout = int(os.environ.get("PROVIDER_TIMEOUT_SEC", "120"))
+        except ValueError:
+            raise ProviderError("PROVIDER_TIMEOUT_SEC must be a positive integer.") from None
+        return cls(
+            model_id=os.environ.get("MODEL_ID", ""),
+            api_key=os.environ.get("MODEL_API_KEY", ""),
+            timeout_sec=timeout,
+        )
+
+    def generate_json(
+        self,
+        *,
+        instructions: str,
+        prompt: str,
+        validate: Callable[[JsonObject], T],
+        image_path: str | Path | None = None,
+    ) -> T:
+        """Generate validated output, retrying once when model output fails validation."""
+        parts: list[JsonObject] = [{"text": prompt}]
+        if image_path is not None:
+            parts.append({"inlineData": _image_blob(image_path)})
+
+        instructions += "\nReturn exactly one JSON object and include every required field."
+        try:
+            return validate(decode_json_object(self._request_text(instructions, parts)))
+        except SchemaError:
+            instructions += "\nThe prior output was invalid. Generate a fresh response and verify its schema."
+            return validate(decode_json_object(self._request_text(instructions, parts)))
+
+    def _request_text(self, instructions: str, parts: list[JsonObject]) -> str:
+        payload = {
+            "systemInstruction": {"parts": [{"text": instructions}]},
+            "contents": [{"role": "user", "parts": parts}],
+            "generationConfig": {"responseMimeType": "application/json"},
+        }
+        headers = {"x-goog-api-key": self._api_key, "Content-Type": "application/json"}
+        path = f"/v1beta/models/{quote(self.model_id, safe='')}:generateContent"
+        connection = HTTPSConnection("generativelanguage.googleapis.com", timeout=self.timeout_sec)
+        try:
+            connection.request("POST", path, body=json.dumps(payload), headers=headers)
+            response = connection.getresponse()
+            if response.status in (408, 504):
+                raise ProviderTimeout("Model provider timed out.")
+            if response.status != 200:
+                raise ProviderError(f"Model provider returned HTTP {response.status}.")
+            try:
+                result = json.loads(response.read())
+            except (ValueError, RecursionError):
+                raise ProviderError("Model provider returned an invalid response.") from None
+        except TimeoutError:
+            raise ProviderTimeout("Model provider timed out.") from None
+        except (OSError, HTTPException):
+            raise ProviderError("Could not contact the model provider.") from None
+        finally:
+            connection.close()
+        return _response_text(result)
+
+
+def _response_text(result: object) -> str:
+    if not isinstance(result, dict):
+        raise ProviderError("Model provider returned an invalid response.")
+    feedback = result.get("promptFeedback")
+    if isinstance(feedback, dict) and feedback.get("blockReason") not in (None, "BLOCK_REASON_UNSPECIFIED"):
+        raise ProviderError("Model provider declined the request.")
+    candidates = result.get("candidates")
+    if not isinstance(candidates, list) or not candidates or not isinstance(candidates[0], dict):
+        raise ProviderError("Model provider returned no response candidate.")
+
+    candidate = candidates[0]
+    finish_reason = candidate.get("finishReason")
+    if finish_reason in ("MAX_TOKENS", "MALFORMED_RESPONSE"):
+        raise SchemaError("Model output was truncated or malformed.")
+    if finish_reason != "STOP":
+        raise ProviderError("Model provider did not complete the response.")
+
+    content = candidate.get("content", {})
+    parts = content.get("parts", []) if isinstance(content, dict) else None
+    if not isinstance(parts, list):
+        raise ProviderError("Model provider returned an invalid message.")
+    chunks = []
+    for part in parts:
+        if not isinstance(part, dict):
+            raise ProviderError("Model provider returned an invalid message.")
+        if not part.get("thought") and isinstance(part.get("text"), str):
+            chunks.append(part["text"])
+    return "".join(chunks)
+
+
+def _image_blob(path: str | Path) -> dict[str, str]:
+    try:
+        image = Path(path).read_bytes()
+    except OSError:
+        raise ProviderError("Could not read the reference image.") from None
+    if image.startswith(b"\x89PNG\r\n\x1a\n"):
+        mime_type = "image/png"
+    elif image.startswith(b"\xff\xd8\xff"):
+        mime_type = "image/jpeg"
+    elif image.startswith(b"RIFF") and image[8:12] == b"WEBP":
+        mime_type = "image/webp"
+    else:
+        raise ProviderError("Unsupported reference image format.")
+    return {"mimeType": mime_type, "data": base64.b64encode(image).decode("ascii")}
