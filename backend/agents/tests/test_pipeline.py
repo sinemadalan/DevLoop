@@ -1,13 +1,15 @@
 import json
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import DEFAULT, Mock, patch
 
-from backend.agents.pipeline import _run
+from backend.agents.pipeline import _run, run_pipeline
+from backend.agents.prompts import CODE_GENERATION_INSTRUCTIONS, DEVELOPER_INSTRUCTIONS, TESTER_INSTRUCTIONS
 from backend.agents.runner import RunnerResult
 from backend.agents.source import template_files
 from backend.agents.tester import FrozenTestPlan
-from backend.app.engine.contract import RunContext, VersionRef, VersionSnapshot
+from backend.app.engine.contract import RunContext, SandboxResult, VersionRef, VersionSnapshot
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -47,6 +49,45 @@ class FakePorts:
 
     def get_version(self, version_id):
         return self.versions[version_id]
+
+
+class FakeModelProvider:
+    model_id = "fake-gemini-model"
+
+    def __init__(self, design_spec, test_plan, code_output):
+        self.outputs = {
+            DEVELOPER_INSTRUCTIONS: design_spec,
+            TESTER_INSTRUCTIONS: test_plan,
+            CODE_GENERATION_INSTRUCTIONS: code_output,
+        }
+
+    def generate_json(self, *, instructions, validate, **_kwargs):
+        return validate(self.outputs[instructions])
+
+
+class FakeSandbox:
+    def available(self):
+        return True
+
+    def isolation_info(self):
+        return {"type": "fake"}
+
+    def run(self, workdir, cmd, timeout_sec, env=None):
+        attempt = Path(workdir)
+        plan = json.loads((attempt / "driver/test-plan.json").read_text(encoding="utf-8"))
+        output = attempt / "output"
+        (output / "dist").mkdir(parents=True)
+        (output / "artifacts").mkdir()
+        (output / "dist/index.html").write_text("<!doctype html>", encoding="utf-8")
+        checks = [
+            {"id": check["id"], "status": "passed", "observed": check["expected"], "files": []}
+            for check in plan["checks"]
+        ]
+        (output / "result.json").write_text(json.dumps({
+            "build": {"status": "passed", "logs": "fake build passed"},
+            "findings": [], "artifacts": [], "checks": checks,
+        }), encoding="utf-8")
+        return SandboxResult(0, "", "", False)
 
 
 class PipelineTests(unittest.TestCase):
@@ -93,6 +134,34 @@ class PipelineTests(unittest.TestCase):
 
     def _build_report(self, ctx, version_id, spec, frozen, result, provider, *, round_number):
         return ({"checks": result.checks, "findings": result.findings, "round": round_number}, [])
+
+    def test_public_run_pipeline_completes_with_fake_ports_model_and_sandbox(self):
+        test_plan = {"checks": [
+            check for check in self.test_plan["checks"] if check["requirement_id"] != "R6"
+        ]}
+        design_spec = deepcopy(self.spec)
+        next(requirement for requirement in design_spec["requirements"] if requirement["id"] == "R4")["mandatory"] = False
+        fixture_dir = Path(__file__).parent / "fixtures" / "event_discovery"
+        code_output = {
+            "files": [
+                {"path": path.relative_to(fixture_dir).as_posix(), "content": path.read_text(encoding="utf-8")}
+                for path in sorted(fixture_dir.rglob("*")) if path.is_file()
+            ],
+            "entry": "src/main.tsx", "summary": "Etkinlik keşif arayüzü oluşturuldu.",
+            "affected_requirements": [f"R{number}" for number in range(1, 6)], "deleted_paths": [],
+        }
+        provider = FakeModelProvider(design_spec, test_plan, code_output)
+        with patch("backend.agents.provider.GeminiProvider.from_env", return_value=provider):
+            outcome = run_pipeline(self.ctx, self.ports, FakeSandbox())
+
+        self.assertEqual((outcome.status, outcome.latest_version_id, outcome.last_successful_version_id),
+                         ("completed", "v1", "v1"), outcome.error)
+        self.assertEqual(self.ports.statuses["v1"], "passed")
+        self.assertEqual(len(self.ports.reports), 1)
+        report = self.ports.reports[0][1]
+        mobile = next(check for check in report["checks"] if check["requirement_id"] == "R5")
+        self.assertEqual(mobile["status"], "passed")
+        self.assertEqual(report["model_id"], "fake-gemini-model")
 
     def test_fake_ports_complete_mobile_fixture_flow(self):
         with self._setup_model() as mocks:
