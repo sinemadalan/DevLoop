@@ -1,6 +1,6 @@
 ﻿import { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Layers, Folder, Send, Paperclip, Plus, Activity } from "lucide-react";
+import { Layers, Folder, FolderOpen, ArrowUp, LoaderCircle, ImagePlus, Plus, Activity } from "lucide-react";
 import { ApiError, createApi, type Project } from "./api/client";
 import { prepareSubmission } from "./api/submission";
 import { runTracker } from "./api/tracking";
@@ -107,7 +107,7 @@ function App() {
               key={p.id}
               onClick={() => select(p.id)}
             >
-              <Folder size={15} />
+              {p.id === selected ? <FolderOpen size={16}/> : <Folder size={16}/>}
               {p.name}
             </button>
           ))}
@@ -239,7 +239,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
             t("Arama ve ürün detayları içeren bir katalog oluştur.", "Create a searchable catalog with product details.")].map(text=><option key={text}>{text}</option>)}
         </select>
           <label title={t("Görsel ekle", "Attach image")}>
-            <Paperclip size={18} />
+            <ImagePlus size={18} />
             <input
               type="file"
               aria-label={t("Görsel ekle", "Attach image")}
@@ -257,9 +257,9 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
               {image.name} ×
             </button>
           )}
-          <button className="accent" disabled={busy || active || !prompt.trim()}>
-            <Send size={16} />
-            {t("Gönder", "Send")}
+          <button className="accent" aria-busy={busy} disabled={busy || active || !prompt.trim()}>
+            {busy ? <LoaderCircle className="sending-icon" size={16}/> : <ArrowUp size={16}/>}
+            {busy ? t("Gönderiliyor", "Sending") : t("Gönder", "Send")}
           </button>
           </div>
         </form>
