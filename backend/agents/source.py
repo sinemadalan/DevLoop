@@ -18,6 +18,16 @@ MAX_FILE_BYTES = 512 * 1024
 MAX_SOURCE_BYTES = 5 * 1024 * 1024
 INVALID_PATH_CHARS = re.compile(r'[\x00-\x1f<>:"\\|?*]')
 DEVICE_NAME = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])", re.IGNORECASE)
+MODULE_IMPORT_RE = re.compile(
+    r"""(?m)^\s*(?:import\s+(?:type\s+)?(?:[\w$*{},\s]+?\s+from\s+)?|export\s+(?:type\s+)?[\w$*{},\s]+?\s+from\s+)['\"]([^'\"]+)['\"]"""
+)
+DYNAMIC_IMPORT_RE = re.compile(r"\bimport\s*\(\s*['\"]([^'\"]+)['\"]\s*\)")
+REQUIRE_IMPORT_RE = re.compile(r"\brequire\s*\(\s*['\"]([^'\"]+)['\"]\s*\)")
+CSS_IMPORT_RE = re.compile(
+    r"@import\s+(?:url\(\s*)?(?P<quote>['\"]?)(?P<specifier>[^'\"()\s;]+)(?P=quote)\s*\)?",
+    re.IGNORECASE,
+)
+ALLOWED_PACKAGES = {"react", "react-dom", "react-dom/client", "react/jsx-runtime"}
 
 
 def _source_path(path: str, *, previous: bool = False) -> PurePosixPath:
@@ -95,3 +105,29 @@ def validate_snapshot(files: dict[str, str]) -> None:
         total += size
         if size > MAX_FILE_BYTES or total > MAX_SOURCE_BYTES:
             raise SchemaError("Source files exceed the per-file or version size limit.")
+        _validate_imports(path, content)
+
+
+def _validate_imports(path: str, content: str) -> None:
+    suffix = PurePosixPath(path).suffix.lower()
+    if suffix in {".js", ".jsx", ".ts", ".tsx"}:
+        specifiers = (
+            specifier
+            for pattern in (MODULE_IMPORT_RE, DYNAMIC_IMPORT_RE, REQUIRE_IMPORT_RE)
+            for specifier in pattern.findall(content)
+        )
+        for specifier in specifiers:
+            if specifier.startswith(("./", "../")) or specifier in ALLOWED_PACKAGES:
+                continue
+            raise SchemaError(
+                f"Unsupported external import '{specifier}' in {path}; use relative imports and the provided React packages only."
+            )
+
+    if suffix == ".css":
+        for match in CSS_IMPORT_RE.finditer(content):
+            specifier = match.group("specifier")
+            if specifier.startswith(("./", "../", "/", "http://", "https://", "data:")):
+                continue
+            raise SchemaError(
+                f"Unsupported CSS package import '{specifier}' in {path}; use plain CSS and relative local imports only."
+            )
