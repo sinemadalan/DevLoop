@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Monitor, Smartphone, Heart } from "lucide-react";
+import { Monitor, Smartphone, Heart, Eye, Code2, ListChecks, GitCompareArrows, MapPin } from "lucide-react";
 import { httpClient } from "./api/client";
 import type { Translate } from "./main";
 import versions from "../../contracts/fixtures/versions_list.json";
@@ -30,7 +30,7 @@ function Demo({ t }: { t: Translate }) {
   ];
   return (
     <article className="guide">
-      <small>{t("ŞEHİR REHBERİ", "CITY GUIDE")} · İSTANBUL</small>
+      <div className="guide-masthead"><small>{t("ŞEHİR REHBERİ", "CITY GUIDE")}</small><span><MapPin size={13}/> İstanbul</span></div>
       <h1>{t("İstanbul’da bu hafta", "This week in Istanbul")}</h1>
       <nav>
         {[t("Tümü", "All"), t("Müzik", "Music"), t("Sergi", "Exhibitions")].map(
@@ -51,10 +51,10 @@ function Demo({ t }: { t: Translate }) {
             (category === -1 || category === i) && (
               <section key={i}>
                 <img src={"/demo/" + c.image + ".jpg"} alt={c.title} />
+                <time>{c.date}</time>
                 <div>
-                  <small>{c.date}</small>
                   <h2>{c.title}</h2>
-                  <p>{c.venue}</p>
+                  <p><MapPin size={13}/>{c.venue}</p>
                   <button
                     aria-label={t("Favori", "Favorite")}
                     aria-pressed={saved.includes(i)}
@@ -66,7 +66,7 @@ function Demo({ t }: { t: Translate }) {
                       )
                     }
                   >
-                    <Heart size={15} />
+                    <Heart size={15} fill={saved.includes(i) ? "currentColor" : "none"} />
                   </button>
                 </div>
               </section>
@@ -194,9 +194,11 @@ export function Versions({
           {(["preview", "code", "report", "diff"] as const).map((key, i) => (
             <button
               className={tab === key ? "active" : ""}
+              aria-pressed={tab === key}
               key={key}
               onClick={() => setTab(key)}
             >
+              {[<Eye size={15}/>,<Code2 size={15}/>,<ListChecks size={15}/>,<GitCompareArrows size={15}/>][i]}
               {
                 [
                   t("Önizleme", "Preview"),

@@ -309,3 +309,14 @@ header button .current-lang { color: #efe7ff; background: #49405f; border-radius
   .toolbar nav { width:100%; }
   .composer > input { min-width:100px; }
 }
+.guide-masthead { display:flex; align-items:center; justify-content:space-between; padding-bottom:12px; border-bottom:1px solid #d5cdc0; }
+.guide-masthead small { font-weight:700; letter-spacing:.14em; font-size:11px; }
+.guide-masthead span,.cards p { display:flex; align-items:center; gap:5px; }
+.guide-masthead span { font-size:13px; color:#615a50; }
+.guide { background:#f7f3eb; }
+.guide h1 { letter-spacing:-.045em; text-wrap:balance; }
+.cards section { position:relative; border:1px solid #dfd7c9; }
+.cards img { display:block; aspect-ratio:1.65; }
+.cards time { position:absolute; top:10px; left:10px; border-radius:5px; padding:4px 8px; color:white; background:#211c17e8; font-size:12px; font-variant-numeric:tabular-nums; }
+.cards h2 { margin-top:0; }
+.cards p { color:#685e53; font-size:13px; }
