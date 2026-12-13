@@ -127,6 +127,12 @@ function App() {
 
 function Workspace({ project, t }: { project: Project; t: Translate }) {
   const [prompt, edit] = useState("");
+  const promptField = useRef<HTMLTextAreaElement>(null);
+  const samples = [
+    [t("Görev listesi","Task list"), t("Görev ekleme, tamamlama ve filtreleme içeren iki sayfalı görev listesi yap.", "Build a two-page task list with creation, completion and filtering.")],
+    [t("Etkinlik keşfi","Event discovery"), t("Koyu temalı etkinlik keşfi oluştur. Detay, favoriler ve kategori filtresi ekle.", "Create a dark event explorer with details, favorites and category filters.")],
+    [t("Ürün kataloğu","Product catalog"), t("Arama ve ürün detayları içeren bir katalog oluştur.", "Create a searchable catalog with product details.")],
+  ];
   const [image, attach] = useState<File>();
   const [reference, setReference] = useState("");
   useEffect(() => {
@@ -211,6 +217,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
     <>
       <section className="center">
         <Versions
+          starter={<section className="starter"><h2>{t("Ne oluşturmak istersin?","What would you like to build?")}</h2><nav>{samples.map(([label,text])=><button key={label} onClick={()=>{edit(text);promptField.current?.focus()}}>{label}</button>)}</nav></section>}
           projectId={project.id}
           id={version}
           select={selectVersion}
@@ -228,15 +235,13 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
             void submit();
           }}
         >
-          <textarea rows={2} aria-label={t("İstek","Prompt")}
+          <textarea ref={promptField} rows={2} aria-label={t("İstek","Prompt")}
             placeholder={version ? t("Bu sürümde neyi değiştirelim?", "What would you change in this version?") : t("Ne oluşturmak istersin?", "What would you like to build?")}
             value={prompt} onChange={e=>edit(e.target.value)}
             onKeyDown={e=>{if((e.ctrlKey || e.metaKey) && e.key==="Enter" && !active && !busy){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/>
           <div className="composer-tools">        <select aria-label={t("Örnek istek", "Sample prompt")} value="" onChange={e=>edit(e.target.value)}>
           <option value="">{t("Örnek istek seç", "Choose a sample prompt")}</option>
-          {[t("Görev ekleme, tamamlama ve filtreleme içeren iki sayfalı görev listesi yap.", "Build a two-page task list with creation, completion and filtering."),
-            t("Koyu temalı etkinlik keşfi oluştur. Detay, favoriler ve kategori filtresi ekle.", "Create a dark event explorer with details, favorites and category filters."),
-            t("Arama ve ürün detayları içeren bir katalog oluştur.", "Create a searchable catalog with product details.")].map(text=><option key={text}>{text}</option>)}
+          {samples.map(([label,text])=><option value={text} key={label}>{label}</option>)}
         </select>
           <label title={t("Görsel ekle", "Attach image")}>
             <ImagePlus size={18} />

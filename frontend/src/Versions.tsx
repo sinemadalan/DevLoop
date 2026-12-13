@@ -79,6 +79,7 @@ function Demo({ t }: { t: Translate }) {
 }
 
 export function Versions({
+  starter,
   projectId,
   id,
   select,
@@ -89,6 +90,7 @@ export function Versions({
   reference,
 }: {
   projectId: string;
+  starter: import("react").ReactNode;
   id: string;
   select: (id: string) => void;
   t: Translate;
@@ -235,7 +237,7 @@ export function Versions({
         <p role="alert">{t("Veri alınamadı.", "Data unavailable.")}</p>
       ) : null}
       {!version ? (
-        <p>{t("Henüz sürüm yok.", "No versions yet.")}</p>
+        listError ? null : starter
       ) : (
         <>
           {tab === "preview" && (
