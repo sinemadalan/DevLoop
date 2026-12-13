@@ -14,6 +14,17 @@ export const base =
 const api = createApi({ mode: mock ? "mock" : "real", baseUrl: base });
 export type Translate = (tr: string, en: string) => string;
 
+function statusLabel(status: string, t: Translate) {
+  const labels: Record<string, [string, string]> = {
+    queued: ["Sırada", "Queued"], planning: ["Planlanıyor", "Planning"],
+    coding: ["Kod yazılıyor", "Coding"], testing: ["Test ediliyor", "Testing"],
+    correcting: ["Düzeltiliyor", "Correcting"], completed: ["Tamamlandı", "Completed"],
+    interrupted: ["Kesintiye uğradı", "Interrupted"], cancelled: ["İptal edildi", "Cancelled"],
+    failed: ["Başarısız", "Failed"], reconnecting: ["Yeniden bağlanılıyor", "Reconnecting"],
+  };
+  return Object.hasOwn(labels,status) ? t(...labels[status]) : status;
+}
+
 function App() {
   const [lang, language] = useState(
     localStorage.getItem("devloop.lang") === "en" ? "en" : "tr",
@@ -130,6 +141,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
   );
   const [log, record] = useState<string[]>([]);
   const [status, stage] = useState("");
+  const [round, setRound] = useState(0);
   const [error, fail] = useState<unknown>();
   const [busy, wait] = useState(false);
   const retry = useRef<ReturnType<typeof prepareSubmission> | null>(null);
@@ -144,6 +156,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
         window.setTimeout(
           () => {
             stage(event.status);
+            setRound(event.round);
             record((old) => [...old, event.message]);
           },
           350 * (i + 1),
@@ -154,9 +167,10 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
     runTracker(base, project.id)
       .watch(
         run,
-        (r) => stage(r.status),
+        (r) => {stage(r.status);setRound(r.round)},
         (e) => {
           stage(e.status);
+          setRound(e.round);
           record((old) => [...old, e.message]);
         },
         (s) => {
@@ -183,6 +197,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
       });
       const id = mock ? crypto.randomUUID() : (await retry.current()).run_id;
       stage("queued");
+      setRound(0);
       record([]);
       setRun(id);
       retry.current = null;
@@ -261,7 +276,10 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           <Activity size={16} />
           {t("Çalışma günlüğü", "Activity log")}
         </h3>
-        <p>{status || t("İstek bekleniyor", "Waiting for a request")}</p>
+        <div className="run-state" role="status">
+          <strong>{status ? statusLabel(status,t) : t("İstek bekleniyor", "Waiting for a request")}</strong>
+          {status && <small>{round === 0 ? t("İlk üretim","Initial generation") : t("Düzeltme turu","Correction round")+" "+round}</small>}
+        </div>
         <ol className="timeline">
           {log.map((msg, i) => (
             <li key={i}>{msg}</li>

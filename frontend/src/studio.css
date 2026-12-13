@@ -329,3 +329,7 @@ header button .current-lang { color: #efe7ff; background: #49405f; border-radius
 .composer-tools label { padding:7px; border-radius:6px; }
 .composer-tools label:focus-within { outline:2px solid #bda4eb; }
 .composer-tools .accent { margin-left:auto; background:#c7aaf4; border-color:transparent; color:#21172f; font-weight:600; }
+.run-state { border-block:1px solid #45424b; padding:14px 0; margin:12px 0 20px; }
+.run-state strong { font-size:14px; font-weight:550; }
+.run-state small { display:block; margin-top:3px; }
+@media(max-width:600px){.toolbar nav{flex-wrap:nowrap;overflow-x:auto}.toolbar nav button{white-space:nowrap}.composer-tools{gap:5px}.canvas .toolbar nav button{padding:6px;gap:4px}}
