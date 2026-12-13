@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from .config import REPO_ROOT
-from .models import Base, Report, Run, Version
+from .models import Base, Report, Run, TestResult, Version
 
 
 SQLITE_ADDED_COLUMNS = {
@@ -64,6 +64,8 @@ def init_db(engine: Engine) -> None:
 
 def upgrade_sqlite_schema(connection: Connection) -> None:
     inspector = inspect(connection)
+    if inspector.get_pk_constraint("test_results")["constrained_columns"] == ["id"]:
+        rekey_test_results(connection)
     upgrade_reports = False
     for table, additions in SQLITE_ADDED_COLUMNS.items():
         existing = {column["name"] for column in inspector.get_columns(table)}
@@ -100,6 +102,18 @@ def upgrade_sqlite_schema(connection: Connection) -> None:
         connection.execute(
             update(Report.__table__).where(Report.version_id == version_id).values(report_json=report)
         )
+
+
+def rekey_test_results(connection: Connection) -> None:
+    """Move test_results from a global check-ID key to a per-version key."""
+    table = TestResult.__table__
+    connection.exec_driver_sql("ALTER TABLE test_results RENAME TO test_results_v1")
+    for index in table.indexes:
+        connection.exec_driver_sql(f"DROP INDEX IF EXISTS {index.name}")
+    table.create(connection)
+    columns = ", ".join(column.name for column in table.columns)
+    connection.exec_driver_sql(f"INSERT INTO test_results ({columns}) SELECT {columns} FROM test_results_v1")
+    connection.exec_driver_sql("DROP TABLE test_results_v1")
 
 
 def begin_immediate(session: Session) -> None:

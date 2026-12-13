@@ -178,3 +178,34 @@ async def test_save_build_validates_index_size_and_path(ports, tmp_path, cause):
     with pytest.raises(ValueError, match=r"index.html|50 MB|\.\."):
         ports.save_build(version.id, str(location))
     assert not (ports.data_dir / "versions" / version.id / "dist").exists()
+
+
+async def test_reports_of_each_round_reuse_planned_check_ids(ports, session_factory):
+    check_id = str(uuid4())
+    plan = {
+        "pages": [], "components": [], "data": {}, "visual": {"observed": [], "decisions": []},
+        "behavior": [], "assumptions": [], "requirements": [], "file_plan": ["index.html"],
+    }
+    versions = []
+    for round_number, status in enumerate(("failed", "passed")):
+        version = ports.save_version({"index.html": f"<main>{round_number}</main>"}, {}, "round", None, round=round_number)
+        artifact_id = str(uuid4())
+        ports.save_report(version.id, {
+            "version_id": version.id, "round": round_number, "duration_ms": 10,
+            "build": {"status": "passed", "logs": "Build finished."},
+            "findings": [], "design_spec": plan,
+            "test_plan": {"checks": [{"id": check_id, "requirement_id": "R1", "expected": "Pass"}]},
+            "expectation_changes": [], "model_id": "test-model", "mode": "mock", "fix_rounds": round_number,
+            "artifacts": [{"id": artifact_id, "kind": "log", "path": "artifacts/build.txt"}],
+            "checks": [{
+                "id": check_id, "requirement_id": "R1", "expected": "Pass", "observed": status,
+                "status": status, "severity": "major", "evidence_ids": [artifact_id],
+            }],
+        }, [("build.txt", b"build logs", "log")])
+        versions.append(version.id)
+
+    with session_factory() as session:
+        results = session.scalars(select(Result).order_by(Result.observed)).all()
+        assert [(r.id, r.version_id, r.status) for r in results] == [
+            (check_id, versions[0], "failed"), (check_id, versions[1], "passed"),
+        ]

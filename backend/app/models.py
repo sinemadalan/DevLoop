@@ -96,8 +96,9 @@ class Version(Base):
 class TestResult(Base):
     __tablename__ = "test_results"
 
+    # Check IDs come from the frozen test plan, so every round's version reuses them.
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
-    version_id: Mapped[str] = mapped_column(ForeignKey("versions.id"), index=True)
+    version_id: Mapped[str] = mapped_column(ForeignKey("versions.id"), primary_key=True, index=True)
     requirement_id: Mapped[str]
     expected: Mapped[str] = mapped_column(Text)
     observed: Mapped[str] = mapped_column(Text)
