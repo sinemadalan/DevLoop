@@ -302,3 +302,87 @@ yok. `.env`'de `PROVIDER_TIMEOUT_SEC=600`. Settings ve `engine_environment`
 | `backend/agents/tester.py:25` | `count` ve `columns` için alanlar `("selector", "value")`, şemada `value` tamsayı | Alanlar `("selector",)`. Şema `value`'yu dışlıyor, doğrulama (`:143`) `value` istiyor, plan `SCHEMA_ERROR` ile düşüyor |
 | `backend/agents/tests` | `count` ve `columns` için `ACTION_RESPONSE_SCHEMA` ile doğrulayıcının uyumunu sınayan bir test | Böyle bir test yok |
 | `runner/browser.mjs:67-83` | Tur 3'teki `.first()` ya da benzersizlik düzeltmesi | Henüz push'lanmadı |
+
+### Tur 5 — `count`/`columns` şeması ve runner `.first()` sonrası
+
+13 Aralık 2026, `integration/day1` `64557f9`. Bu sürümde iki AI düzeltmesi
+var: `e8e124f` runner aksiyonlarında ilk eşleşmeyi kullanıyor, `979bc5e`
+`count` ve `columns` için tamsayı `value` istiyor. `ACTION_RESPONSE_SCHEMA`
+içinde `count` → `{"type":"integer","minimum":0}`, `columns` →
+`{"type":"integer","minimum":1}`, ikisinde de `value` zorunlu. Settings ve
+`engine_environment` 600 / 3000 / 300. `/health` `isolation_available: true`.
+`mode=real`, `model_id=gemini-3.8-flash`. B önce koşuldu, bittikten 1 dk sonra
+A kuyruğa alındı.
+
+| Senaryo | Proje | Run | Süre | Round | Sonuç |
+| --- | --- | --- | --- | --- | --- |
+| B5 | `465d3a3b-2404-4ff0-9b42-08047b7b4515` | `de109e14-9fc7-4a60-9b69-1f7a58ad49a2` | 356 s | 0 | `failed REVIEW_REQUIRED` |
+| A5 | `ba197959-eda0-4307-9fca-2d7de7c869ee` | `550d7b21-8f1d-4768-8fbe-3e8f8e2bfead` | 153 s | 0 | **`completed`** |
+
+| Sürüm | Senaryo | Round | Durum | Build | p / f / nr / rr | fix_rounds |
+| --- | --- | --- | --- | --- | --- | --- |
+| `d380d4cc-13b1-4df9-8b88-f99695d23103` | B5 | 0 | `review_required` | `passed` | 7 / 1 / 0 / 1 | 0 |
+| `de2ca789-6eec-40ae-81b5-af6b9d5df4a9` | A5 | 0 | `passed` | `passed` | 8 / 0 / 0 / 0 | 0 |
+
+#### Senaryo A5 — görev listesi
+
+- Planlama 33 s, kod üretimi 116 s, build ve kontroller 3 s sürdü. İlk turda
+  geçti. Run'ın `last_successful_version_id` değeri `de2ca789`.
+- Sekiz kontrolün hepsi geçti. R1–R7 masaüstünde, R1 mobilde bir kez daha
+  koşuldu.
+- **`data-testid`:** test planındaki 37 seçicinin hepsi `data-testid`.
+  23 farklı kimliğin 14'ü kodda sabit olarak var. Diğer 9'u
+  `task-toggle-${task.title}` gibi başlıktan üretilen şablonlarla karşılanıyor.
+  Hepsi koşuda çözüldü.
+- **8001 önizlemesi:** `#/` ve `#/tamamlananlar`, masaüstü ve mobil.
+  - Her rota HTTP 200 döndü, yatay taşma yok.
+  - Konsolda yalnız tarayıcının otomatik favicon isteğinden gelen 404 var.
+  - İlerleme paneli, görev formu, arama ve filtreler, tamamlananlar arşivi ve
+    geri yükleme stilli ve çalışır durumda.
+  - Kanıtlar: `docs/demo/real-pilot/pilot-a5-{root,tamamlananlar}-{desktop,mobile}.png`
+    ve `pilot-a5-preview.json`.
+
+#### Senaryo B5 — Gece Atlası (referans görselli)
+
+- Referans görsel `docs/demo/reference-dark.png`. Planlama 49 s, kod üretimi
+  288 s, build ve kontroller 18 s sürdü.
+- Build geçti. Kontrollerin 7'si geçti: keşif, detay, kategori filtresi,
+  favori kalıcılığı, mobilde 1 sütun ve masaüstünde 2 sütun (`columns`
+  aksiyonu ile ölçüldü), bilet akışı.
+- R6 (favoriler, blocker) `failed`. R1 görsel inceleme `review_required`.
+- **`data-testid`:** test planındaki 29 seçicinin hepsi `data-testid`.
+  21 farklı kimliğin 19'u kodda sabit olarak var. `favorite-btn-<id>` ve
+  `event-card-<id>` ise `event.id` ile şablondan üretiliyor.
+- **R6'nın kök nedeni (AI):**
+  - Kontrol `#/favorites`'i yeni bir tarayıcı bağlamında açıyor ve
+    `favorite-btn-istanbul-yayli`'nin hazır olmasını bekliyor.
+  - Design spec başlangıç favorisi tanımlamıyor, sadece `localStorage`
+    kullanıyor. Bu yüzden liste boş geliyor ve buton bulunamıyor
+    (3500 ms zaman aşımı).
+  - Test planında "önce favoriye ekle" ön koşulu eksik.
+- **Düzeltme turu neden açılmadı (AI):** `backend/agents/pipeline.py:127-134`
+  herhangi bir `review_required` kontrolde run'ı hemen bitiriyor. Başarısız
+  zorunlu kontrolleri değerlendirmiyor. Referans görselli her run'da plan
+  zorunlu bir `visual_review` içerdiği için B senaryosu hiçbir zaman düzeltme
+  turuna giremiyor.
+- **Görsel inceleme bulgusu:** kategori düğmeleri başlığın sağında değil alt
+  satırda. Referansta olmayan bir arama çubuğu eklenmiş.
+- **8001 önizlemesi:** `#/discover`, `#/events/istanbul-yayli` ve `#/favorites`,
+  masaüstü ve mobil.
+  - Her rota HTTP 200 döndü, yatay taşma yok.
+  - Koyu tema, Gece Atlası logosu, kategori hapları, öne çıkan kart ve
+    sarı-yeşil vurgu referansa çok yakın.
+  - Mobilde tek sütun var. Boş favoriler ekranı bir "Etkinlikleri Keşfet"
+    düğmesi gösteriyor.
+  - Kusur: alt başlıkta `İstanbul\'da` görünüyor, JSX metnine kaçışlı tırnak
+    sızmış.
+  - Kanıtlar: `docs/demo/real-pilot/pilot-b5-{discover,events-istanbul-yayli,favorites}-{desktop,mobile}.png`
+    ve `pilot-b5-preview.json`.
+
+#### AI motoru için bulgular (Kişi 3)
+
+| Dosya:satır | Beklenen | Gözlenen |
+| --- | --- | --- |
+| `backend/agents/pipeline.py:127-134` | Başarısız zorunlu kontrol varsa önce düzeltme turu çalışır. `REVIEW_REQUIRED` ile bitiş yalnız geri kalan tüm zorunlu kontroller geçtiğinde olur | İlk `review_required`'da run round 0'da bitiyor. B5'te başarısız R6 düzeltilemedi |
+| `backend/agents/prompts/__init__.py` (test planı talimatı) | Her kontrol kendi ön koşulunu kurar, ör. favoriler sayfasından önce kartı favoriye ekler, ya da spec'teki başlangıç verisine dayanır | R6, spec'te olmayan bir başlangıç favorisi varsayıyor |
+| Üretilen kod, B5 `DiscoverPage` alt başlığı | `İstanbul'da` | `İstanbul\'da`. JSX metninde kaçışlı tırnak görünür kalmış |

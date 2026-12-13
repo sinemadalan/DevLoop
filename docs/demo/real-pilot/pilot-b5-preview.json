@@ -1,0 +1,75 @@
+{
+  "version_id": "d380d4cc-13b1-4df9-8b88-f99695d23103",
+  "preview_status": 307,
+  "base": "http://localhost:8001/v/d380d4cc-13b1-4df9-8b88-f99695d23103/",
+  "routes": [
+    {
+      "route": "#/discover",
+      "viewport": "desktop",
+      "http": 200,
+      "url": "http://localhost:8001/v/d380d4cc-13b1-4df9-8b88-f99695d23103/#/discover",
+      "text_chars": 2016,
+      "first_text": "Gece Atlası Keşfet Favoriler Şehirde bu gece İstanbul\\'da bu gece sahnelenen, çalınan ve ",
+      "horizontal_overflow": false,
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "screenshot": "pilot-b5-discover-desktop.png"
+    },
+    {
+      "route": "#/events/istanbul-yayli",
+      "viewport": "desktop",
+      "http": null,
+      "url": "http://localhost:8001/v/d380d4cc-13b1-4df9-8b88-f99695d23103/#/events/istanbul-yayli",
+      "text_chars": 1797,
+      "first_text": "Gece Atlası Keşfet Favoriler ← Şehirde Bu Geceye Dön MÜZIK Tükeniyor İstanbul Yaylı Dörtlü",
+      "horizontal_overflow": false,
+      "console_errors": [],
+      "screenshot": "pilot-b5-events-istanbul-yayli-desktop.png"
+    },
+    {
+      "route": "#/favorites",
+      "viewport": "desktop",
+      "http": null,
+      "url": "http://localhost:8001/v/d380d4cc-13b1-4df9-8b88-f99695d23103/#/favorites",
+      "text_chars": 443,
+      "first_text": "Gece Atlası Keşfet Favoriler Favori Etkinliklerim Şehirde bu gece kaçırmak istemediğiniz ",
+      "horizontal_overflow": false,
+      "console_errors": [],
+      "screenshot": "pilot-b5-favorites-desktop.png"
+    },
+    {
+      "route": "#/discover",
+      "viewport": "mobile",
+      "http": 200,
+      "url": "http://localhost:8001/v/d380d4cc-13b1-4df9-8b88-f99695d23103/#/discover",
+      "text_chars": 2016,
+      "first_text": "Gece Atlası Keşfet Favoriler Şehirde bu gece İstanbul\\'da bu gece sahnelenen, çalınan ve ",
+      "horizontal_overflow": false,
+      "console_errors": [],
+      "screenshot": "pilot-b5-discover-mobile.png"
+    },
+    {
+      "route": "#/events/istanbul-yayli",
+      "viewport": "mobile",
+      "http": null,
+      "url": "http://localhost:8001/v/d380d4cc-13b1-4df9-8b88-f99695d23103/#/events/istanbul-yayli",
+      "text_chars": 1797,
+      "first_text": "Gece Atlası Keşfet Favoriler ← Şehirde Bu Geceye Dön MÜZIK Tükeniyor İstanbul Yaylı Dörtlü",
+      "horizontal_overflow": false,
+      "console_errors": [],
+      "screenshot": "pilot-b5-events-istanbul-yayli-mobile.png"
+    },
+    {
+      "route": "#/favorites",
+      "viewport": "mobile",
+      "http": null,
+      "url": "http://localhost:8001/v/d380d4cc-13b1-4df9-8b88-f99695d23103/#/favorites",
+      "text_chars": 443,
+      "first_text": "Gece Atlası Keşfet Favoriler Favori Etkinliklerim Şehirde bu gece kaçırmak istemediğiniz ",
+      "horizontal_overflow": false,
+      "console_errors": [],
+      "screenshot": "pilot-b5-favorites-mobile.png"
+    }
+  ]
+}

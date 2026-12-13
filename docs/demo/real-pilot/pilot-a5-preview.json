@@ -1,0 +1,53 @@
+{
+  "version_id": "de2ca789-6eec-40ae-81b5-af6b9d5df4a9",
+  "preview_status": 307,
+  "base": "http://localhost:8001/v/de2ca789-6eec-40ae-81b5-af6b9d5df4a9/",
+  "routes": [
+    {
+      "route": "#/",
+      "viewport": "desktop",
+      "http": 200,
+      "url": "http://localhost:8001/v/de2ca789-6eec-40ae-81b5-af6b9d5df4a9/#/",
+      "text_chars": 1015,
+      "first_text": "GörevMatik İki Sayfalı Görev Yöneticisi Görevler 2 Tamamlananlar 1 Görev Yönetim Masası G",
+      "horizontal_overflow": false,
+      "console_errors": [
+        "Failed to load resource: the server responded with a status of 404 (Not Found)"
+      ],
+      "screenshot": "pilot-a5-root-desktop.png"
+    },
+    {
+      "route": "#/tamamlananlar",
+      "viewport": "desktop",
+      "http": null,
+      "url": "http://localhost:8001/v/de2ca789-6eec-40ae-81b5-af6b9d5df4a9/#/tamamlananlar",
+      "text_chars": 399,
+      "first_text": "GörevMatik İki Sayfalı Görev Yöneticisi Görevler 2 Tamamlananlar 1 ← Görevler Sayfasına Dö",
+      "horizontal_overflow": false,
+      "console_errors": [],
+      "screenshot": "pilot-a5-tamamlananlar-desktop.png"
+    },
+    {
+      "route": "#/",
+      "viewport": "mobile",
+      "http": 200,
+      "url": "http://localhost:8001/v/de2ca789-6eec-40ae-81b5-af6b9d5df4a9/#/",
+      "text_chars": 1015,
+      "first_text": "GörevMatik İki Sayfalı Görev Yöneticisi Görevler 2 Tamamlananlar 1 Görev Yönetim Masası G",
+      "horizontal_overflow": false,
+      "console_errors": [],
+      "screenshot": "pilot-a5-root-mobile.png"
+    },
+    {
+      "route": "#/tamamlananlar",
+      "viewport": "mobile",
+      "http": null,
+      "url": "http://localhost:8001/v/de2ca789-6eec-40ae-81b5-af6b9d5df4a9/#/tamamlananlar",
+      "text_chars": 399,
+      "first_text": "GörevMatik İki Sayfalı Görev Yöneticisi Görevler 2 Tamamlananlar 1 ← Görevler Sayfasına Dö",
+      "horizontal_overflow": false,
+      "console_errors": [],
+      "screenshot": "pilot-a5-tamamlananlar-mobile.png"
+    }
+  ]
+}
