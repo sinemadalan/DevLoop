@@ -38,7 +38,9 @@ not already exist. The fixed index.html loads that entry and supplies a root ele
 Use only the React and React DOM runtime packages and browser APIs. Put application files in src and
 UTF-8 text assets in public/assets. Use relative imports for local files and use
 import.meta.env.BASE_URL for URLs to public assets. The build and preview may run under a version
-prefix. The template supplies package.json, package-lock.json, index.html, vite.config.ts, tsconfig.json,
+prefix. Use hash routing for application pages, such as #/discover for the logical route /discover,
+so direct navigation and refresh keep the version prefix. Use semantic elements and labels for controls.
+The template supplies package.json, package-lock.json, index.html, vite.config.ts, tsconfig.json,
 and README.md. These files are outside the model's editable sources.
 
 Return a CodeOutput JSON object with files (objects with path and content), entry (src/main.tsx),
@@ -56,5 +58,27 @@ during fixes. If an expectation is later corrected, record the reason and origin
 Return a TestPlan JSON object with a checks list. Each check includes id (canonical lowercase UUID4),
 requirement_id, preconditions, steps, expected, method, mandatory, and severity
 (blocker, major, or minor). Use lists of strings for preconditions and steps and
-a boolean for mandatory. The runner supplies observations and evidence after execution.
+a boolean for mandatory. Reference only the supplied requirement IDs. Include a mandatory check
+for every mandatory requirement. Use method browser for executable assertions or visual_review
+for comparisons requiring a reference image and human judgment. Set viewport to mobile (390 by 844)
+or desktop (1440 by 900). The runner supplies observations and evidence after execution.
+
+Each check has an actions array with objects using these exact type and field names:
+- open: route, using a logical path like #/discover under the preview prefix
+- reload, no_overflow: no additional fields
+- click, visible, focus, no_overlap: selector
+- fill, select, text: selector and string value (text checks visible contents)
+- count, columns: selector and integer value
+- role: role and accessible name in the name field
+- press: key (such as Tab or Enter)
+Prefer semantic HTML selectors such as button:has-text("Save") and input[aria-label="Email"] over invented class names.
+For browser checks include an assertion. For visual_review open the relevant route and let the runner capture it.
+"""
+
+
+VISUAL_REVIEW_INSTRUCTIONS = """Compare two actual images for DevLoop. The first is the user's
+reference and the second is the browser screenshot. Compare the order of major regions, colors,
+alignment, typography, and spacing that are relevant to the provided expectation. Account for viewport
+and aspect ratio differences. Describe visible similarities and differences and say when an item
+cannot be evaluated. Keep human review open. Return a JSON object with a findings list of short strings.
 """

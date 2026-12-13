@@ -8,11 +8,14 @@ olarak yalnızca `node driver/run.mjs` kullanılır. Sandbox yoksa sonuç `not_r
 ## Runner imajı
 
 İmaj, `templates/react-app/package.json` ve lock dosyasını kullanarak uygulama
-paketlerini `/opt/template/node_modules` altına kurar. İmaj ayrıca bu dizindeki
-runner manifesti ve lock dosyasıyla `/opt/runner` altında `npm ci` çalıştırır.
-Playwright 1.66.0 ile eşleşen Chromium ve sistem bağımlılıkları imaj hazırlanırken
-kurulur. Chromium sandbox'ı ve non-root kullanıcı, Kişi 2'nin imaj ve container
-yapılandırmasının parçasıdır. Container çalışma sırasında internete çıkmaz.
+paketlerini `/opt/template/node_modules` altına kurar. Driver Playwright'ı
+`/opt/runner/node_modules` veya `/opt/template/node_modules` altında arar. İlk yol
+için bu dizindeki runner manifesti ve lock dosyasıyla `npm ci` çalıştırılabilir.
+İkinci yol, backend imajının `@playwright/test` üzerinden kurduğu Playwright'ı
+kullanır. Playwright 1.66.0 ile eşleşen Chromium ve sistem bağımlılıkları imaj
+hazırlanırken kurulur. Chromium sandbox'ı ve non-root kullanıcı, Kişi 2'nin
+imaj ve container yapılandırmasının parçasıdır. Container çalışma sırasında
+internete çıkmaz.
 
 Driver, `/work/project` kaynaklarını container içindeki geçici bir dizine alır.
 `node_modules` bağlantısını bu geçici dizinde kurar. `dist` ve kanıtlar

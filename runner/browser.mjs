@@ -74,7 +74,11 @@ async function perform(page, base, action) {
       await locate().fill(action.value)
       return 'Field filled.'
     }
-    case 'select': await locate().selectOption(requireString(action, 'value')); return 'Option selected.'
+    case 'select': {
+      if (typeof action.value !== 'string') throw new PlanActionError('Select requires a text value.')
+      await locate().selectOption(action.value)
+      return 'Option selected.'
+    }
     case 'press': await page.keyboard.press(requireString(action, 'key')); return 'Key pressed.'
     case 'visible': await locate().waitFor({ state: 'visible' }); return 'Element is visible.'
     case 'role': {

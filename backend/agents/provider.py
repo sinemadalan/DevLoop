@@ -1,7 +1,7 @@
 import base64
 import json
 import os
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from http.client import HTTPSConnection, HTTPException
 from pathlib import Path
 from typing import TypeVar
@@ -48,11 +48,13 @@ class GeminiProvider:
         prompt: str,
         validate: Callable[[JsonObject], T],
         image_path: str | Path | None = None,
+        additional_images: Sequence[str | Path] = (),
     ) -> T:
         """Generate validated output, retrying once when model output fails validation."""
         parts: list[JsonObject] = [{"text": prompt}]
         if image_path is not None:
             parts.append({"inlineData": _image_blob(image_path)})
+        parts.extend({"inlineData": _image_blob(path)} for path in additional_images)
 
         instructions += "\nReturn exactly one JSON object and include every required field."
         try:

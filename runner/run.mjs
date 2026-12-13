@@ -78,7 +78,8 @@ async function run(plan) {
     }
 
     try {
-      const { chromium } = createRequire('/opt/runner/package.json')('playwright')
+      const requireDriver = createRequire('/opt/runner/package.json')
+      const { chromium } = requireDriver(requireDriver.resolve('playwright', { paths: ['/opt/runner', '/opt/template'] }))
       const browser = await runBrowserChecks(dist, plan, evidence, chromium)
       report.checks = browser.checks
       report.findings.push(...browser.findings)
