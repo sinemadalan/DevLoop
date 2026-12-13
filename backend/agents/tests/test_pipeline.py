@@ -209,6 +209,34 @@ class PipelineTests(unittest.TestCase):
         for call in mocks["generate_version"].call_args_list:
             self.assertEqual(call.kwargs["test_plan"], self.test_plan)
 
+    def test_fixes_failed_mandatory_check_before_requesting_visual_review(self):
+        visual = next(check for check in self.test_plan["checks"] if check["method"] == "visual_review")
+        visual["mandatory"] = True
+        self.frozen = FrozenTestPlan.from_plan(self.test_plan)
+        fixed = self._success_result(None, self.test_plan, None, None, timeout_sec=300)
+        for check in fixed.checks:
+            if check["id"] == visual["id"]:
+                check.update(status="review_required", observed="Screenshot ready for review")
+        first = deepcopy(fixed)
+        mobile = next(check for check in first.checks if check["requirement_id"] == "R5")
+        mobile.update(status="failed", observed="Two columns")
+
+        with self._setup_model() as mocks:
+            self._configure_model_mocks(mocks)
+            mocks["run_checks"].side_effect = [first, fixed]
+            outcome = _run(self.ctx, self.ports, self.runner, self.provider)
+
+        self.assertEqual(outcome.status, "failed")
+        self.assertEqual(outcome.error["code"], "REVIEW_REQUIRED")
+        self.assertEqual(outcome.latest_version_id, "v2")
+        self.assertIsNone(outcome.last_successful_version_id)
+        self.assertEqual(self.ports.statuses, {"v1": "failed", "v2": "review_required"})
+        self.assertEqual(mocks["generate_version"].call_count, 2)
+        correction = mocks["generate_version"].call_args.kwargs
+        self.assertEqual(correction["correction_version_id"], "v1")
+        self.assertIn("Two columns", " ".join(correction["findings"]))
+        self.assertNotIn("Screenshot ready for review", " ".join(correction["findings"]))
+
     def test_unavailable_sandbox_stops_before_any_model_work(self):
         self.runner.available.return_value = False
         with self._setup_model() as mocks:
@@ -221,10 +249,16 @@ class PipelineTests(unittest.TestCase):
         mocks["generate_version"].assert_not_called()
         self.assertEqual(self.ports.versions, {})
 
-    def test_stops_after_three_failed_fix_rounds(self):
+    def test_stops_after_three_failed_fix_rounds_even_with_pending_visual_review(self):
+        visual = next(check for check in self.test_plan["checks"] if check["method"] == "visual_review")
+        visual["mandatory"] = True
+        self.frozen = FrozenTestPlan.from_plan(self.test_plan)
         failed = self._success_result(None, self.test_plan, None, None, timeout_sec=300)
-        failed.checks = [dict(check, status="failed", observed="Still two columns")
-                         if check["requirement_id"] == "R5" else check for check in failed.checks]
+        for check in failed.checks:
+            if check["requirement_id"] == "R5":
+                check.update(status="failed", observed="Still two columns")
+            elif check["id"] == visual["id"]:
+                check.update(status="review_required")
         with self._setup_model() as mocks:
             self._configure_model_mocks(mocks)
             mocks["run_checks"].side_effect = [failed, failed, failed, failed]

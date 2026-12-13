@@ -44,6 +44,7 @@ UTF-8 text assets in public/assets. Use relative imports for local files and use
 import.meta.env.BASE_URL for URLs to public assets. The build and preview may run under a version
 prefix. Use hash routing for application pages, such as #/discover for the logical route /discover,
 so direct navigation and refresh keep the version prefix. Use semantic elements and labels for controls.
+In JSX text, write apostrophes directly (for example, <p>İstanbul'da</p>). Do not escape them with a backslash.
 The template supplies package.json, package-lock.json, index.html, vite.config.ts, tsconfig.json,
 and README.md. These files are outside the model's editable sources.
 
@@ -58,6 +59,10 @@ reference image, and requirement IDs before seeing implementation code or test r
 Write an observable expected outcome for every mandatory requirement. Use reproducible
 steps and concrete viewport sizes for responsive checks. Keep the same expectations
 during fixes. If an expectation is later corrected, record the reason and original requirement.
+
+Each check starts in a fresh browser context with empty browser storage. Use that check's own actions
+to create any state it needs, such as favoriting an item or adding a task before checking its list.
+Do not rely on state created by previous checks or on initial data the design spec does not define.
 
 Return a TestPlan JSON object with a checks list. Each check includes id (canonical lowercase UUID4),
 requirement_id, preconditions, steps, expected, method, mandatory, and severity
