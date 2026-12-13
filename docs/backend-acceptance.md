@@ -331,7 +331,7 @@ A kuyruğa alındı.
 - Sekiz kontrolün hepsi geçti. R1–R7 masaüstünde, R1 mobilde bir kez daha
   koşuldu.
 - **`data-testid`:** test planındaki 37 seçicinin hepsi `data-testid`.
-  23 farklı kimliğin 14'ü kodda sabit olarak var. Diğer 9'u
+  23 farklı kimliğin 13'ü kodda sabit olarak var. Diğer 10'u
   `task-toggle-${task.title}` gibi başlıktan üretilen şablonlarla karşılanıyor.
   Hepsi koşuda çözüldü.
 - **8001 önizlemesi:** `#/` ve `#/tamamlananlar`, masaüstü ve mobil.
