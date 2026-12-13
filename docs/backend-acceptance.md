@@ -435,6 +435,25 @@ A kuyruğa alındı.
 | `backend/agents/developer.py:21-28`, `backend/agents/prompts/__init__.py:12-14` | Görselsiz revizyonda mevcut tasarım korunur ve yeni planın `visual.observed` alanı boş kalır | B5 planındaki sekiz görsel gözlem planlama girdisine taşınıyor. Model iki istekte de dolu `visual.observed` döndürdü ve doğrulama sürüm üretiminden önce durdu |
 | `infra/runner/Dockerfile:12-16` | Gerçek export'un lockfile bağımlılıkları ağsız kurulum için runner önbelleğinde bulunur | `/opt/devloop-npm-cache` fixture lockfile'ıyla dolduruluyor. Gerçek A5 lockfile'ındaki `csstype@3.2.4` bu önbellekte yok |
 
+#### F tekrar — A5 ZIP'i (**PASS**)
+
+`1c1e2d6` ile runner imajı seçilen template veya fallback lockfile'ının
+bağımlılıklarını fixture bağımlılıklarıyla birlikte `/opt/devloop-npm-cache`
+dizinine alıyor. Senaryo F, salt okunur imajdaki önbelleği konteynerin
+yazılabilir `/tmp` dizinine kopyalayıp `npm ci --offline --cache` ile kullanıyor.
+
+```sh
+./infra/runner/build.sh
+./scripts/scenario_f.sh --version-id de2ca789-6eec-40ae-81b5-af6b9d5df4a9
+```
+
+| Kontrol | Gözlenen |
+| --- | --- |
+| A5 export ve manifest | HTTP 200, 25.394 bayt. `version_id`, `status=passed`, `mode=real` ve `model_id=gemini-3.8-flash` eşleşti. `node_modules`, `.env*`, `.pem` ve `.key` yok |
+| A5 ağsız kurulum ve build | `--network none` altında `npm ci --offline` 26 paket kurdu. `npm run build` tamamlandı ve `dist/index.html` üretildi |
+| Fallback ve fixture | Fallback lockfile ağ kapalıyken 23 paket kurdu. `./scripts/scenario_f.sh` fixture ZIP'ini 20 paketle kurup derledi |
+| Backend testleri | Runner ve sandbox testleri dahil 156 test ve 51 alt test geçti |
+
 ### Tur 7 — B6
 
 13 Aralık 2026. AI commit'i `5f1aa9fd834b0bf9b54dae633d19913c83c434af`
