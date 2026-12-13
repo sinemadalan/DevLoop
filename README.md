@@ -1,0 +1,41 @@
+# DevLoop
+
+DevLoop, metin ve isteğe bağlı bir referans görselinden web uygulaması sürümleri
+üretmek, test sonuçlarını incelemek ve önceki sürümler üzerinden ilerlemek için
+tasarlanan bir çalışma alanıdır.
+
+## Klasör sahipliği
+
+| Sahip | Kapsam |
+| --- | --- |
+| Kişi 1 | `frontend/**`, `docs/demo/**` |
+| Kişi 2 | `backend/app/**`, `backend/tests/**`, `backend/requirements.txt`, `infra/**`, `contracts/**`, `README.md`, `.env.example`, `.gitignore`, `compose.yaml` |
+| Kişi 3 | `backend/agents/**`, `runner/**`, `templates/react-app/**`, `docs/agents.md` |
+
+## Yerel çalıştırma
+
+Python 3.11 veya üzeri gerekir. Ayarları özelleştirmek için repo kökünde
+`.env.example` dosyasını `.env` olarak kopyalayabilirsin. Göreli SQLite dosya
+yolu ve `DATA_DIR` repo köküne göre çözülür.
+
+```sh
+cd backend
+python -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+pytest -q
+uvicorn app.main:app --port 8000
+```
+
+Sunucu çalışırken başka bir terminalden:
+
+```sh
+curl --fail http://localhost:8000/health
+```
+
+B01 kapsamında sağlık kontrolü ve proje oluşturma/listeleme çalışır. Run ve
+sürüm uçları B02 için yer tutucu olarak kayıtlıdır ve HTTP 501 döndürür.
+
+- [API sözleşmesi](contracts/api.md)
+- [Pipeline arayüzü](contracts/engine.md)
+- [Entegrasyon örnekleri](contracts/fixtures/)
