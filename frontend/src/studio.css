@@ -1,10 +1,10 @@
-:root {
+﻿:root {
   font:
     15px/1.5 Inter,
     system-ui,
     sans-serif;
   color: #eae9f0;
-  background: #19191f;
+  background: #0b2024;
   color-scheme: dark;
 }
 * {
@@ -22,13 +22,13 @@ select {
 button,
 select {
   border-radius: 7px;
-  background: #292930;
-  border: 1px solid #41414b;
+  background: #1e383b;
+  border: 1px solid #3d5558;
   padding: 6px 10px;
   cursor: pointer;
 }
 button:hover {
-  background: #37353f;
+  background: #30484a;
 }
 button:disabled {
   opacity: 0.55;
@@ -47,21 +47,21 @@ header {
   height: 60px;
   padding: 0 20px;
   gap: 20px;
-  border-bottom: 1px solid #393941;
-  background: #24242a;
+  border-bottom: 1px solid #30494b;
+  background: #102b30;
 }
 header strong {
   font-size: 20px;
 }
 strong svg {
-  color: #bb9cff;
+  color: #eaa76e;
 }
 header span {
   flex: 1;
   color: #aaa8b5;
 }
 small {
-  color: #cbb3ff;
+  color: #ecc19b;
 }
 .layout {
   display: grid;
@@ -69,9 +69,9 @@ small {
   min-height: calc(100vh - 60px);
 }
 aside {
-  background: #232329;
+  background: #112a2e;
   padding: 18px;
-  border-right: 1px solid #393941;
+  border-right: 1px solid #30494b;
 }
 .section {
   justify-content: space-between;
@@ -80,7 +80,7 @@ h3 {
   font-size: 14px;
 }
 input {
-  background: #27272f;
+  background: #193338;
   border: 1px solid #45454f;
   border-radius: 6px;
   padding: 9px;
@@ -98,8 +98,8 @@ aside input {
 }
 .active,
 .accent {
-  background: #49405f;
-  color: #eee5ff;
+  background: #534337;
+  color: #ffe6ca;
 }
 .center {
   padding: 16px;
@@ -112,13 +112,13 @@ aside input {
   flex: 1;
   border-radius: 10px;
   padding: 22px;
-  background: #27272d;
+  background: #163136;
 }
 .composer {
   display: flex;
   align-items: center;
   gap: 8px;
-  background: #292930;
+  background: #1e383b;
   padding: 10px;
   border-radius: 9px;
 }
@@ -138,7 +138,7 @@ aside input {
   cursor: pointer;
 }
 .right {
-  border-left: 1px solid #393941;
+  border-left: 1px solid #30494b;
 }
 .right p,
 .right li {
@@ -276,7 +276,7 @@ nav button {
   padding: 10px 0;
 }
 a {
-  color: #cbb5ff;
+  color: #edc19a;
 }
 @container (max-width:480px) {
   .cards {
@@ -288,11 +288,11 @@ a {
 .comparison figure { margin: 12px 0; }
 .comparison img { width: 100%; max-height: 60vh; object-fit: contain; }
 @media(max-width:700px){.comparison{grid-template-columns:1fr}}
-button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #c6a7ff; outline-offset: 3px; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visible { outline: 2px solid #ebad77; outline-offset: 3px; }
 header button:has(.current-lang) { padding: 3px; gap: 2px; }
 header button .current-lang, header button .other-lang { display: inline-block; padding: 3px 7px; font-size: 12px; }
-header button .current-lang { color: #efe7ff; background: #49405f; border-radius: 4px; }
-.project.active { box-shadow: inset 3px 0 #b299da; }
+header button .current-lang { color: #efe7ff; background: #534337; border-radius: 4px; }
+.project.active { box-shadow: inset 3px 0 #edb07d; }
 .toolbar { padding-bottom: 12px; border-bottom: 1px solid #42414a; }
 .toolbar nav button { min-height: 34px; }
 .toolbar select { margin-left: auto; }
@@ -328,7 +328,7 @@ header button .current-lang { color: #efe7ff; background: #49405f; border-radius
 .composer-tools select { width:clamp(125px,18vw,180px); max-width:100%; text-overflow:ellipsis; font-size:13px; }
 .composer-tools label { padding:7px; border-radius:6px; }
 .composer-tools label:focus-within { outline:2px solid #bda4eb; }
-.composer-tools .accent { margin-left:auto; background:#c7aaf4; border-color:transparent; color:#21172f; font-weight:600; }
+.composer-tools .accent { margin-left:auto; background:#edb07d; border-color:transparent; color:#21172f; font-weight:600; }
 .run-state { border-block:1px solid #45424b; padding:14px 0; margin:12px 0 20px; }
 .run-state strong { font-size:14px; font-weight:550; }
 .run-state small { display:block; margin-top:3px; }
@@ -359,8 +359,9 @@ header button .current-lang { color: #efe7ff; background: #49405f; border-radius
 .timeline .failed-step::before { background:#fdadab; }
 .history { margin-top:24px; border-top:1px solid #44404b; }
 .history button { width:100%; text-align:left; margin-bottom:4px; background:transparent; border-color:transparent; }
-.history button[aria-pressed=true] { background:#393342; border-color:#665776; }
+.history button[aria-pressed=true] { background:#34443e; border-color:#867255; }
 .history span,.version-caption { font-size:12px; }
 .history small { display:block; color:#bdb6c7; }
 .version-caption { color:#d9cbe7; }
 @media(max-width:600px){#version-history{width:100%}.history{display:flex;gap:4px;align-items:center;margin-top:0}.history button{width:auto}.history h3{margin-right:6px}}
+
