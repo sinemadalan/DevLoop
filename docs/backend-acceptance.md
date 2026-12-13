@@ -386,3 +386,51 @@ A kuyruğa alındı.
 | `backend/agents/pipeline.py:127-134` | Başarısız zorunlu kontrol varsa önce düzeltme turu çalışır. `REVIEW_REQUIRED` ile bitiş yalnız geri kalan tüm zorunlu kontroller geçtiğinde olur | İlk `review_required`'da run round 0'da bitiyor. B5'te başarısız R6 düzeltilemedi |
 | `backend/agents/prompts/__init__.py` (test planı talimatı) | Her kontrol kendi ön koşulunu kurar, ör. favoriler sayfasından önce kartı favoriye ekler, ya da spec'teki başlangıç verisine dayanır | R6, spec'te olmayan bir başlangıç favorisi varsayıyor |
 | Üretilen kod, B5 `DiscoverPage` alt başlığı | `İstanbul'da` | `İstanbul\'da`. JSX metninde kaçışlı tırnak görünür kalmış |
+
+### Tur 6 — Senaryo C ve F (gerçek)
+
+13 Aralık 2026, `integration/day1` `a4d4b44`. API ve preview yerelde
+çalışıyordu. `/health` izolasyonun kullanılabildiğini doğruladı.
+
+| Senaryo | Run / sürüm | SSE round'ları | p / f / nr / rr | fix_rounds | Süre | Sonuç |
+| --- | --- | --- | --- | --- | --- | --- |
+| C ilk deneme | `7abe8c1e-30f5-409c-94f5-4b3526042937` | 0 | — | — | 54,0 sn | **FAIL** · `failed SCHEMA_ERROR` |
+| C aynı girdilerle tekrar | `50f6d518-9000-4033-ac71-fcfc2e0a8856` | 0 | — | — | 68,8 sn | **FAIL** · `failed SCHEMA_ERROR` |
+| F, A5 export | `de2ca789-6eec-40ae-81b5-af6b9d5df4a9` | — | 8 / 0 / 0 / 0 | 0 | — | **FAIL** · export ve manifest geçti, çevrimdışı kurulum `ENOTCACHED` |
+
+#### C — B5 üzerine tarih rozeti
+
+- Proje `465d3a3b-2404-4ff0-9b42-08047b7b4515`, base
+  `d380d4cc-13b1-4df9-8b88-f99695d23103`. Her iki istek de
+  `Kartlara tarih rozeti ekle.` prompt'u ve ayrı bir `pilotC-` idempotency
+  anahtarı gönderildi. İsteklere görsel eklenmedi. SSE iki koşuda da
+  `queued → planning → failed` sırasıyla kapandı.
+- İki koşu da `DesignSpec.visual.observed must be empty without a reference image.`
+  hatasını verdi. `latest_version_id` ve `last_successful_version_id`
+  ikisinde de `null` kaldı. Yeni sürümün base ilişkisi, diff'i, rozeti,
+  favori ve filtre kontrolleri ile yeni sürüm ekran görüntüleri bu nedenle alınamadı.
+- B5 proje listesindeki tek sürüm olarak kaldı. Rozetsiz `#/discover`
+  önizlemesi masaüstü ve mobilde HTTP 200 döndü. Yatay taşma yoktu.
+  Masaüstü konsolunda bir kaynak 404'ü, mobilde konsol hatası görülmedi.
+  B5'in mevcut raporunda R2 (kategori filtresi) ve R5 (favori kalıcılığı)
+  geçti. R6 (favoriler listesi) başarısız kaldı.
+  [Masaüstü](demo/real-pilot/pilot-c-old-discover-desktop.png) ·
+  [Mobil](demo/real-pilot/pilot-c-old-discover-mobile.png)
+
+#### F — A5 ZIP'i çevrimdışı yeniden derleme
+
+- Export HTTP 200 döndü. `devloop-pilot-a5-gorev-listesi-v1-passed.zip`
+  25.394 bayt ve 19 dosya içeriyordu. Arşivde `package-lock.json` vardı.
+  `DEVLOOP_VERSION.json` sürüm ve proje kimliklerini, `status=passed`,
+  `mode=real` ve `model_id=gemini-3.8-flash` değerlerini API ile eşleştirdi.
+- Arşiv yolları güvenliydi. `node_modules`, `dist`, `.env*`, anahtar
+  dosyaları veya bilinen kimlik bilgisi kalıpları bulunmadı.
+- `devloop-runner:dev` içinde ağ arayüzleri yalnız loopback'ti.
+  `npm ci --offline --no-audit --no-fund`, `csstype@3.2.4` tarball'ı
+  önbellekte bulunmadığı için çıkış kodu 1 verdi. Kurulum tamamlanmadığı
+  için `npm run build` aşamasına geçilemedi.
+
+| Dosya:satır | Beklenen | Gözlenen |
+| --- | --- | --- |
+| `backend/agents/developer.py:21-28`, `backend/agents/prompts/__init__.py:12-14` | Görselsiz revizyonda mevcut tasarım korunur ve yeni planın `visual.observed` alanı boş kalır | B5 planındaki sekiz görsel gözlem planlama girdisine taşınıyor. Model iki istekte de dolu `visual.observed` döndürdü ve doğrulama sürüm üretiminden önce durdu |
+| `infra/runner/Dockerfile:12-16` | Gerçek export'un lockfile bağımlılıkları ağsız kurulum için runner önbelleğinde bulunur | `/opt/devloop-npm-cache` fixture lockfile'ıyla dolduruluyor. Gerçek A5 lockfile'ındaki `csstype@3.2.4` bu önbellekte yok |
