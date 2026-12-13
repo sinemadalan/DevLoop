@@ -151,6 +151,7 @@ def engine_environment(settings: Settings) -> dict[str, str]:
         "MODEL_API_KEY": settings.model_api_key.get_secret_value() if settings.model_api_key else None,
         "PROVIDER_TIMEOUT_SEC": str(settings.provider_timeout_sec),
         "RUN_TIMEOUT_SEC": str(settings.run_timeout_sec),
+        "SANDBOX_TIMEOUT_SEC": str(settings.sandbox_timeout_sec),
     }
     return {key: value for key, value in values.items() if value}
 
