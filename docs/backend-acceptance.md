@@ -121,3 +121,84 @@ Senaryo B, A geçmediği için koşulmadı.
   300 s provider ve 1800 s run sınırıyla tekrarlandı.
 - Test planı biçim sorunu AI motoru tarafında. Çözülene kadar gerçek mod
   sürüm üretmiyor.
+
+### Tur 2 — AI düzeltmesi `e63f874` sonrası
+
+13 Aralık 2026, `integration/day1` `738cc67`. Bu sürüm frontend `6f47462` ve
+AI `e63f874` birleşmelerini içeriyor. Sınırlar config ve `.env`'den geliyor:
+provider 300 s, run 1800 s, sandbox 300 s. `/health` `isolation_available: true`
+döndü. Tüm run'larda `mode=real`, `model_id=gemini-3.8-flash`.
+
+| Senaryo | Proje | Run | Süre | Round | Sonuç |
+| --- | --- | --- | --- | --- | --- |
+| A | `3f1abb99-171d-45ce-a064-7eb1699af97c` | `39af14bf-75a3-48e1-b241-d4e88f804dd6` | 507 s | 1 | `failed INTERNAL` (backend hatası, düzeltildi) |
+| B | `bafff43f-02f2-4d2a-b282-b6a45d96c774` | `ddc1c80d-be09-4f7d-a5d6-24293b9781b8` | 75 s | 0 | `failed PROVIDER_ERROR` (HTTP 429, planning) |
+| A tekrar | `11278d7f-68e4-4dc1-aef2-1c297a41f8f1` | `1112f838-0007-4879-96c0-8ca2e0f53535` | 1 s | 0 | `failed PROVIDER_ERROR` (HTTP 429) |
+| B tekrar | `7a8d6f66-88a1-44d3-a8a6-7ddb615b134d` | `43bf6a28-fdd1-434f-8a98-5d57e312fdfd` | 2 s | 0 | `failed PROVIDER_ERROR` (HTTP 429) |
+| A tekrar, 3 dk sonra | `11278d7f-68e4-4dc1-aef2-1c297a41f8f1` | `5c746fe1-e275-4dee-9e58-8931bf593762` | 1 s | 0 | `failed PROVIDER_ERROR` (HTTP 429) |
+
+B'nin referans görseli `docs/demo/reference-dark.png` (Gece Atlası). Tekrar
+denemesi sırasında `45d62d4b-e7c5-4613-8d72-6f7f1e796ff8` adlı boş bir proje
+de oluştu, ona run bağlanmadı.
+
+#### Senaryo A, run `39af14bf`
+
+Planlama 94 s, ilk kod üretimi 173 s, düzeltme turundaki kod üretimi 219 s sürdü.
+
+| Sürüm | Round | Durum | Build | Kontroller (passed/failed/not_run/review_required) | fix_rounds |
+| --- | --- | --- | --- | --- | --- |
+| `eb9d1e24-0523-417f-bc24-c1f0cf4ce7aa` | 0 | `failed` | `failed` | 0 / 0 / 8 / 0 | 0 |
+| `2679d435-b8d3-42f5-8ac9-0e3f12efe0fe` | 1 | `testing` (rapor kaydedilemedi) | `passed` | 0 / 8 / 0 / 0 (worker logundan) | 1 |
+
+- **Round 0:** model `src/index.css`'e `@import "tailwindcss"` yazdı. Şablonda
+  Tailwind yok, bu yüzden Vite build'i `ENOENT: tailwindcss` ile düştü. Bu hata
+  AI tarafında.
+- **Round 1:** model Tailwind'i `src/main.tsx:10`'da çalışma anında
+  `https://cdn.tailwindcss.com` script'i ekleyerek yüklemeye çalıştı. Build
+  geçti. Ama sandbox ağsız, önizlemenin CSP'si de `script-src 'self'`, yani
+  script engellendi ve sayfa stilsiz kaldı. Sekiz kontrolün hepsi
+  `Console: Failed to load resource: net::ERR_FAILED` yüzünden `failed` oldu.
+  Bu da AI tarafında.
+- **Backend hatası:** round 1 raporu kaydedilirken run çöktü. Hata
+  `UNIQUE constraint failed: test_results.id`, olay mesajı "Pipeline exited
+  unexpectedly.". Kontrol kimlikleri dondurulmuş test planından geliyor ve
+  her turda aynı kalıyor. `test_results` tablosu ise `id`'yi global anahtar
+  olarak tutuyordu.
+  - `9918a6f` anahtarı `(id, version_id)` yaptı. Eski SQLite tablosu yerinde
+    yeniden kuruluyor.
+- **Backend hatası:** çöken run'ın round 1 sürümü `testing` durumunda kaldı.
+  - `f7157e9` ile worker'ın bitirdiği run'larda (çökme, zaman aşımı, kesinti,
+    iptal) `created` ve `testing` durumundaki sürümler artık `not_run` oluyor.
+  - Bu run düzeltmeden önce bittiği için kaydında `testing` görünüyor.
+- **8001 önizlemesi:** round 1 sürümü açıldı. Adres
+  `http://localhost:8001/v/2679d435-b8d3-42f5-8ac9-0e3f12efe0fe/`, rotalar
+  `#/` ve `#/tamamlananlar`, masaüstü ve mobil.
+  - Her rota HTTP 200 döndü, metin geldi, yatay taşma yok.
+  - Konsolda Tailwind CDN için CSP ihlali var.
+  - Sayfa stilsiz: ilk ekranı dev boyutta bir SVG ikonu kaplıyor.
+  - Kanıtlar: `docs/demo/real-pilot/pilot-a-v2-*.png` ve
+    `docs/demo/real-pilot/pilot-a-v2-preview.json`.
+
+#### Senaryo B ve tekrarlar
+
+B, A'dan sonra kuyruktan çıktı. Planlamanın 74. saniyesinde Gemini HTTP 429
+döndü, sürüm oluşmadı. Backend iki düzeltmeyle yeniden başlatıldıktan sonra
+A ve B tekrar kuyruğa alındı. Üç dakika beklenip A bir kez daha denendi. Üç
+tekrarın hepsi ilk provider çağrısında, 1–2 s içinde 429 aldı. Bu bir kota ya
+da hız sınırı, kod hatası değil. Kota yenilenene ya da artırılana kadar gerçek
+mod sürüm üretemiyor.
+
+#### AI motoru için bulgular (Kişi 3)
+
+| Dosya:satır | Beklenen | Gözlenen |
+| --- | --- | --- |
+| `backend/agents/prompts/__init__.py:38` | Model yalnızca React/React DOM ve düz CSS kullanır; CDN, Tailwind, harici font yüklemez | Round 0'da `@import "tailwindcss"`, round 1'de `cdn.tailwindcss.com` script'i |
+| `backend/agents/source.py:76` (`validate_snapshot`) | Şablonda olmayan paket importları ve `http(s)://` kaynakları build'den önce `SCHEMA_ERROR` ya da bulgu olarak yakalanır | Bu durum build hatası ya da tüm kontrollerin konsol hatasıyla düşmesi olarak ortaya çıkıyor, bir düzeltme turu boşa gidiyor |
+| `backend/agents/provider.py:87-90` | 429/503 için `Retry-After`'a uyan sınırlı yeniden deneme; mesajda kota mı hız sınırı mı olduğu ayırt edilir | İlk 429'da run `PROVIDER_ERROR` ile bitiyor, gövde atılıyor, neden görünmüyor |
+
+#### Açık noktalar
+
+- Gemini kotası. Gerçek mod pilotu kota yenilendikten sonra aynı iki
+  istekle tekrarlanacak.
+- A'nın geçmesi için yukarıdaki prompt veya doğrulayıcı düzeltmesi gerekiyor.
+  Yoksa model büyük olasılıkla yine Tailwind'e yönelir.
