@@ -122,19 +122,31 @@ class CodeGenerationTests(unittest.TestCase):
                     self.generate()
         self.ports.save_version.assert_not_called()
 
-    def test_allows_w3_namespace_urls_in_inline_svg_and_svg_assets(self):
-        self.output["files"] = [
-            {"path": "src/main.tsx", "content": "import './App'"},
-            {
-                "path": "src/App.tsx",
-                "content": 'export default function App() { return <svg xmlns="http://www.w3.org/2000/svg" /> }',
-            },
-            {"path": "src/icon.svg", "content": '<svg xmlns="http://www.w3.org/2000/svg"></svg>'},
-        ]
+    def test_allows_w3_namespace_urls_in_tsx_ts_css_and_svg_sources(self):
+        cases = (
+            (
+                "src/Icon.tsx",
+                'export const Icon = () => <svg xmlns="http://www.w3.org/2000/svg" />',
+            ),
+            (
+                "src/icon.ts",
+                'document.createElementNS("http://www.w3.org/2000/svg", "svg")',
+            ),
+            (
+                "src/index.css",
+                'a { background: url("data:image/svg+xml,<svg xmlns=\'http://www.w3.org/2000/svg\'></svg>"); }',
+            ),
+            ("public/assets/i.svg", '<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+        )
+        for path, content in cases:
+            with self.subTest(path=path):
+                self.output["files"] = [
+                    {"path": "src/main.tsx", "content": "import './Icon'"},
+                    {"path": path, "content": content},
+                ]
+                self.generate()
 
-        self.generate()
-
-        self.ports.save_version.assert_called_once()
+        self.assertEqual(self.ports.save_version.call_count, len(cases))
 
     def test_retries_tailwind_import_and_saves_clean_second_generation(self):
         invalid = dict(self.output)
