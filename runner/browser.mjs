@@ -68,19 +68,19 @@ async function perform(page, base, action) {
   switch (action.type) {
     case 'open': await page.goto(routeURL(base, action.route)); return 'Route opened.'
     case 'reload': await page.reload(); return 'Page reloaded.'
-    case 'click': await locate().click(); return 'Element clicked.'
+    case 'click': await locate().first().click(); return 'Element clicked.'
     case 'fill': {
       if (typeof action.value !== 'string') throw new PlanActionError('Fill requires a text value.')
-      await locate().fill(action.value)
+      await locate().first().fill(action.value)
       return 'Field filled.'
     }
     case 'select': {
       if (typeof action.value !== 'string') throw new PlanActionError('Select requires a text value.')
-      await locate().selectOption(action.value)
+      await locate().first().selectOption(action.value)
       return 'Option selected.'
     }
     case 'press': await page.keyboard.press(requireString(action, 'key')); return 'Key pressed.'
-    case 'visible': await locate().waitFor({ state: 'visible' }); return 'Element is visible.'
+    case 'visible': await locate().first().waitFor({ state: 'visible' }); return 'Element is visible.'
     case 'role': {
       await page.getByRole(requireString(action, 'role'), { name: requireString(action, 'name'), exact: true }).waitFor()
       return 'Accessible role and name matched.'
@@ -119,7 +119,7 @@ async function perform(page, base, action) {
       return 'Selected elements do not overlap.'
     }
     case 'focus': {
-      if (!await locate().evaluate((element) => element.ownerDocument.activeElement === element)) {
+      if (!await locate().first().evaluate((element) => element.ownerDocument.activeElement === element)) {
         throw new Error('Expected element did not receive keyboard focus.')
       }
       return 'Element has keyboard focus.'

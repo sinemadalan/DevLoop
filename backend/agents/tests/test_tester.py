@@ -55,12 +55,38 @@ class TesterTests(unittest.TestCase):
         for actions, message in (
             ([{"type": "open", "route": "#/discover"}], "must contain an assertion"),
             ([{"type": "open", "route": "https://example.com/"}], "relative to the preview"),
-            ([{"type": "count", "selector": "article", "value": True}], "integer value"),
         ):
             with self.subTest(actions=actions):
                 self.plan["checks"][0]["actions"] = actions
                 with self.assertRaisesRegex(SchemaError, message):
                     plan_tests(self.ctx, self.spec, self.provider)
+
+    def test_count_and_columns_require_integer_values_in_schema_and_validation(self):
+        actions = [
+            {"type": "count", "selector": "article", "value": 0},
+            {"type": "columns", "selector": ".event-grid", "value": 1},
+        ]
+        check = self.plan["checks"][0]
+        check["actions"] = actions
+        frozen = plan_tests(self.ctx, self.spec, self.provider)
+        self.assertEqual(frozen.snapshot()["checks"][0]["actions"], actions)
+
+        schema = self.provider.generate_json.call_args.kwargs["response_json_schema"]
+        check_fields = schema["properties"]["checks"]["items"]["properties"]
+        variants = check_fields["actions"]["items"]["oneOf"]
+        for action in actions:
+            kind = action["type"]
+            with self.subTest(kind=kind):
+                variant = next(item for item in variants if item["properties"]["type"]["enum"] == [kind])
+                self.assertEqual(set(variant["required"]), {"type", "selector", "value"})
+                self.assertEqual(variant["properties"]["selector"], {"type": "string"})
+                self.assertEqual(variant["properties"]["value"], {"type": "integer", "minimum": action["value"]})
+
+            for invalid in ({}, {"value": "1"}, {"value": True}, {"value": 1.5}, {"value": action["value"] - 1}):
+                with self.subTest(kind=kind, invalid=invalid):
+                    check["actions"] = [{"type": kind, "selector": action["selector"], **invalid}]
+                    with self.assertRaisesRegex(SchemaError, f"{kind} requires a valid integer value"):
+                        plan_tests(self.ctx, self.spec, self.provider)
 
     def test_normalizes_compact_tester_actions_to_runner_contract(self):
         actions = [
