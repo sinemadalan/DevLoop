@@ -25,6 +25,17 @@ ACTIVE_STATUSES = ("planning", "coding", "testing", "correcting")
 POLL_SECONDS = 1
 CANCEL_GRACE_SECONDS = 5
 PLANNING_EVENT_DELAY_SECONDS = 5
+# The worker probes fresh at run start; the pipeline's own check within the
+# same run reuses that result instead of probing (and possibly waiting) again.
+RUN_SANDBOX_TTL_SEC = 60
+
+
+def _with_isolation_reason(message: str, info: dict) -> str:
+    reason, detail = info.get("reason"), info.get("reason_detail")
+    suffix = f"[{reason}] {detail}" if reason and detail else reason
+    if not isinstance(suffix, str) or not suffix or suffix in message:
+        return message
+    return f"{message} {suffix}"
 
 
 def claim_next(session_factory: sessionmaker[Session]) -> str | None:
@@ -149,8 +160,13 @@ def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) ->
             mode = run.mode
 
         sandbox = runner if runner is not None else (
-            UnavailableSandbox() if mode == "mock" else DockerSandbox(run_id)
+            UnavailableSandbox() if mode == "mock"
+            else DockerSandbox(run_id, availability_ttl=RUN_SANDBOX_TTL_SEC, unavailable_ttl=RUN_SANDBOX_TTL_SEC)
         )
+        if isinstance(sandbox, DockerSandbox):
+            # Never trust an earlier probe: re-check (and wake Docker) at run start.
+            sandbox.available(fresh=True)
+
         if mode == "mock":
             pipeline = FakePipeline().run_pipeline
         elif mode == "recorded":
@@ -170,6 +186,8 @@ def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) ->
         if parent is not None and not parent.is_alive():
             return
         error = RunError.model_validate(outcome.error) if outcome.error is not None else None
+        if error is not None and error.code == "ISOLATION_UNAVAILABLE":
+            error.message = _with_isolation_reason(error.message, sandbox.isolation_info())
         with session_factory.begin() as session:
             begin_immediate(session)
             run = session.get(Run, run_id)
