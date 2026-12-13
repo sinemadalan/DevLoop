@@ -7,6 +7,7 @@ from sqlalchemy import select
 
 from app import worker
 from app.engine.contract import SandboxResult
+from app.engine.sandbox import UnavailableSandbox
 from app.models import Event, Report, Run, TestResult as Result, Version
 
 
@@ -155,13 +156,36 @@ async def test_real_pipeline_import_and_outcome(
     (agents / "__init__.py").touch()
     if available:
         (agents / "pipeline.py").write_text("""
+from uuid import uuid4
+
 from app.engine.contract import RunOutcome
 
 def run_pipeline(context, ports, runner):
     assert context.prompt == "Gerçek pipeline denemesi"
-    assert runner.available()
     ports.emit("coding", 0, "coding", level="warn")
-    version = ports.save_version({"index.html": "<main/>"}, {}, "example", None, round=0)
+    plan = {
+        "pages": [], "components": [], "data": {}, "visual": {"observed": [], "decisions": []},
+        "behavior": [], "assumptions": [], "file_plan": ["index.html"],
+        "requirements": [{"id": "R1", "description": "The page is visible.", "mandatory": True}],
+    }
+    version = ports.save_version({"index.html": "<main/>"}, plan, "example", None, round=0)
+    if not runner.available():
+        check = {
+            "id": str(uuid4()), "requirement_id": "R1", "expected": "The page is visible.",
+            "observed": "Sandbox isolation is unavailable.", "status": "not_run",
+            "severity": "major", "evidence_ids": [],
+        }
+        ports.save_report(version.id, {
+            "version_id": version.id, "round": 0, "duration_ms": 0,
+            "build": {"status": "not_run", "logs": "Sandbox isolation is unavailable."},
+            "checks": [check], "findings": [], "artifacts": [], "design_spec": plan,
+            "test_plan": {}, "expectation_changes": [], "model_id": context.model_id,
+            "mode": "real", "fix_rounds": 0,
+        }, [])
+        ports.set_version_status(version.id, "not_run")
+        return RunOutcome("failed", version.id, None, {
+            "code": "ISOLATION_UNAVAILABLE", "message": "Sandbox isolation is unavailable.",
+        })
     ports.set_version_status(version.id, "passed")
     ports.emit("completed", 0, "passed", version.id, level="warn")
     return RunOutcome("completed", version.id, version.id, None)
@@ -175,7 +199,7 @@ def run_pipeline(context, ports, runner):
     )
     assert accepted.status_code == 202
     run_id = accepted.json()["run_id"]
-    runner = _AvailableSandbox() if isolated else None
+    runner = _AvailableSandbox() if isolated else UnavailableSandbox()
     await asyncio.to_thread(worker.run_once, session_factory, settings, runner)
     run = await _run_state(client, run_id)
     assert run["mode"] == "real"
@@ -190,5 +214,11 @@ def run_pipeline(context, ports, runner):
     else:
         assert run["status"] == "failed"
         assert run["error"]["code"] == "ISOLATION_UNAVAILABLE"
-        assert run["latest_version_id"] is None
+        assert run["latest_version_id"] is not None
+        with session_factory() as session:
+            version = session.get(Version, run["latest_version_id"])
+            assert version.status == "not_run"
+            report = session.get(Report, version.id).report_json
+            assert report["build"]["status"] == "not_run"
+            assert report["checks"][0]["status"] == "not_run"
         assert _event_rows(session_factory, run_id)[-1].level == "error"

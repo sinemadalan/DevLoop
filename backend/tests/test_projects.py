@@ -5,6 +5,7 @@ import httpx
 import pytest
 
 from app.config import Settings
+from app.engine.sandbox import UnavailableSandbox
 from app.main import create_app
 
 
@@ -23,7 +24,7 @@ async def client(tmp_path):
         database_url=f"sqlite:///{tmp_path / 'test.db'}",
         data_dir=tmp_path,
     )
-    app = create_app(settings)
+    app = create_app(settings, runner=UnavailableSandbox())
 
     @app.get("/test/server-error")
     def raise_server_error():

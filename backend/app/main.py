@@ -12,7 +12,7 @@ from .api import projects, runs, versions
 from .config import Settings
 from .db import build_engine, init_db
 from .engine.contract import Sandbox
-from .engine.sandbox import UnavailableSandbox
+from .sandbox import DockerSandbox
 from .schemas import ErrorDetail, ErrorResponse, Health
 
 
@@ -63,7 +63,7 @@ async def server_error(_request: Request, _exc: Exception) -> JSONResponse:
 
 def create_app(settings: Settings | None = None, *, runner: Sandbox | None = None) -> FastAPI:
     config = settings if settings is not None else Settings()
-    sandbox = runner if runner is not None else UnavailableSandbox()
+    sandbox = runner if runner is not None else DockerSandbox(availability_ttl=30)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:

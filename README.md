@@ -48,13 +48,43 @@ API ve worker aynı `DATABASE_URL` ve `DATA_DIR` ayarlarını kullanır.
 Worker, başlangıçta aktif kalan run'ları `interrupted` olarak kapatır. Yerel
 çalıştırmada veritabanı başına bir worker başlatılır.
 
-`PIPELINE_MODE=fake` varsayılan olarak mock pipeline'ı çalıştırır. Gerçek
-pipeline için worker `agents.pipeline.run_pipeline` giriş noktasını yükler ve
-kullanılabilir bir `Sandbox` gerektirir. Worker çalışma süresi
+`PIPELINE_MODE=fake` varsayılan olarak mock pipeline'ı çalıştırır. Worker
+`PIPELINE_MODE=real` isteklerini `agents.pipeline.run_pipeline` giriş
+noktasına Docker runner'ıyla iletir. Pipeline izolasyon kullanılabilirliğine
+göre dinamik testlere karar verir. Worker çalışma süresi
 `RUN_TIMEOUT_SEC` ile yapılandırılır.
 
-Proje ve run uçları, referans görseli ve SSE kullanılabilir. Worker sürüm ve
-raporları kaydeder. Sürüm HTTP uçları bu aşamada HTTP 501 döndürür.
+## Runner imajı
+
+macOS ve Windows'ta Docker Desktop, Linux'ta Docker Engine ve Buildx kurup
+Docker daemon'ını başlat. [Docker Desktop kurulumu](https://docs.docker.com/desktop/setup/install/) ·
+[Docker Engine kurulumu](https://docs.docker.com/engine/install/)
+
+Repo kökünden:
+
+```sh
+./infra/runner/build.sh
+```
+
+İmaj `devloop-runner:dev` etiketiyle yerel Docker'a kaydedilir. Pipeline,
+container'da UID 10001'in yazabildiği bir çalışma dizini verir. Şablon boşken
+imaj geçici React/Vite paketlerini kullanır. Kişi 3 şablonu bitirince imaj
+yeniden build edilecek.
+
+## Önizleme
+
+API ve worker ile aynı `DATABASE_URL` ve `DATA_DIR` değerlerini kullanarak
+üçüncü bir terminalde:
+
+```sh
+cd backend
+. .venv/bin/activate
+uvicorn app.preview_main:app --port 8001
+```
+
+`PREVIEW_ORIGIN` ayrı önizleme servisini, `CORS_ORIGINS` iframe'e izin
+verilen frontend origin'lerini belirtir. Platform çerezlerinin kapsamından
+ayırmak için üretimde önizlemeyi ayrı bir hostname'de çalıştır.
 
 - [API sözleşmesi](contracts/api.md)
 - [Pipeline arayüzü](contracts/engine.md)

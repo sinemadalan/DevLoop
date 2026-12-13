@@ -13,6 +13,7 @@ from .engine.fake_pipeline import FakePipeline
 from .engine.sandbox import UnavailableSandbox
 from .models import Run, RunRequest, Version, utc_now
 from .ports import DbPorts, TerminalEvent, cleanup_run_workspace
+from .sandbox import DockerSandbox
 from .schemas import TERMINAL_RUN_STATUSES, RunError
 from .services.events import emit
 from .services.runs import reference_path, version_ids
@@ -119,7 +120,6 @@ def recover_interrupted(session_factory: sessionmaker[Session], settings: Settin
 def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) -> None:
     engine = build_engine(settings.database_url)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
-    sandbox = runner if runner is not None else UnavailableSandbox()
     try:
         with session_factory() as session:
             run = session.get(Run, run_id)
@@ -138,6 +138,9 @@ def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) ->
             )
             mode = run.mode
 
+        sandbox = runner if runner is not None else (
+            UnavailableSandbox() if mode == "mock" else DockerSandbox(run_id)
+        )
         if mode == "mock":
             pipeline = FakePipeline().run_pipeline
         else:
@@ -147,14 +150,6 @@ def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) ->
                 message = "engine not available"
                 _finish_worker_error(
                     session_factory, run_id, "failed", message, RunError(code="INTERNAL", message=message)
-                )
-                return
-
-            if not sandbox.available():
-                message = "Sandbox isolation is unavailable."
-                _finish_worker_error(
-                    session_factory, run_id, "failed", message,
-                    RunError(code="ISOLATION_UNAVAILABLE", message=message),
                 )
                 return
 
@@ -204,6 +199,10 @@ def run_once(
     if run_id is None:
         return None
 
+    if runner is None:
+        with session_factory() as session:
+            if session.get(Run, run_id).mode == "real":
+                runner = DockerSandbox(run_id)
     process = multiprocessing.get_context("spawn").Process(target=run_child, args=(settings, run_id, runner))
     started = monotonic()
     cancel_deadline = None
@@ -247,6 +246,8 @@ def run_once(
         _finish_worker_error(session_factory, run_id, "failed", message, RunError(code="INTERNAL", message=message))
     finally:
         process.close()
+        if isinstance(runner, DockerSandbox):
+            runner.kill_run()
         with session_factory() as session:
             cleanup_run_workspace(session, settings.data_dir, run_id)
 
