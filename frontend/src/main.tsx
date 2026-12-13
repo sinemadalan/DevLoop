@@ -101,15 +101,29 @@ function App() {
               <button>{t("Oluştur", "Create")}</button>
             </form>
           )}
-          {projects.map((p) => (
+          {projects.map((p) => (<div className="project-row" key={p.id}>
             <button
               className={"project " + (p.id === selected ? "active" : "")}
-              key={p.id}
               onClick={() => select(p.id)}
             >
               {p.id === selected ? <FolderOpen size={16}/> : <Folder size={16}/>}
               {p.name}
             </button>
+            <details className="project-menu">
+              <summary aria-label={t("Proje işlemleri","Project actions")+" · "+p.name}>···</summary>
+              <div><button disabled={!api.deleteProject} onClick={async e=>{
+                e.currentTarget.closest("details")?.removeAttribute("open");
+                if(!api.deleteProject || !window.confirm(t("Bu örnek proje silinsin mi?","Delete this demo project?")+"\n"+p.name)) return;
+                try {
+                  await api.deleteProject(p.id);
+                  const remaining=projects.filter(item=>item.id!==p.id);
+                  list(remaining);
+                  if(selected===p.id) select(remaining[0]?.id ?? "");
+                } catch(err){fail(err)}
+              }}>{t("Projeyi sil","Delete project")}</button>
+              {!api.deleteProject && <small>{t("API henüz proje silmeyi desteklemiyor.","The API does not support project deletion yet.")}</small>}</div>
+            </details>
+          </div>
           ))}
           <div id="version-history"/>
         </aside>
@@ -121,6 +135,7 @@ function App() {
           </p>
         )}
         {project && <Workspace key={project.id} project={project} t={t} />}
+        {!project && !error && !projects.length && <section className="starter"><button onClick={()=>add(true)}>{t("İlk projeni oluştur","Create your first project")}</button></section>}
       </div>
     </main>
   );

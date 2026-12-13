@@ -367,3 +367,11 @@ header button .current-lang { color: #efe7ff; background: #534337; border-radius
 
 .preview-stage:fullscreen { background:#102b30; overflow:auto; padding:16px; }
 .preview-stage:fullscreen iframe { height:calc(100dvh - 96px); }
+.project-row { display:flex; align-items:center; min-width:0; gap:3px; }
+.project-row .project { flex:1; min-width:0; overflow-wrap:anywhere; }
+.project-menu { position:relative; }
+.project-menu summary { cursor:pointer; list-style:none; font-weight:700; padding:4px 6px; border-radius:5px; }
+.project-menu summary:hover { background:#30484a; }
+.project-menu>div { position:absolute; top:100%; left:auto; right:0; z-index:4; width:max-content; max-width:200px; padding:8px; background:#193338; border:1px solid #596963; border-radius:8px; box-shadow:0 8px 20px #081b1e66; }
+.project-menu button { color:#ffb7a7; }
+.project-menu small { display:block; max-width:180px; }

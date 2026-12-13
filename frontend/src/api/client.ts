@@ -11,6 +11,7 @@ export interface Project {
 }
 
 interface ProjectApi {
+  deleteProject?: (id: string) => Promise<void>;
   health(): Promise<{ status: string }>;
   listProjects(): Promise<{ items: Project[] }>;
   createProject(name: string): Promise<Project>;
@@ -51,7 +52,18 @@ function projectName(input: string) {
 
 export function createApi(options: { mode: 'mock' | 'real'; baseUrl?: string }): ProjectApi {
   if (options.mode === 'mock') {
-    const items = structuredClone(projects.items) as Project[];
+    const storageKey = 'devloop.mock.projects.v1';
+    let items = structuredClone(projects.items) as Project[];
+    if (typeof localStorage !== 'undefined') {
+      try {
+        const saved: unknown = JSON.parse(localStorage.getItem(storageKey) ?? 'null');
+        if (Array.isArray(saved) && saved.every(p=>p && typeof p.id==='string' && typeof p.name==='string')) items = saved;
+      } catch { /* Start with fixture projects if storage is unavailable. */ }
+    }
+    function replace(next: Project[]) {
+      if(typeof localStorage !== 'undefined') localStorage.setItem(storageKey,JSON.stringify(next));
+      items=next;
+    }
     return {
       async health() { return { ...health }; },
       async listProjects() {
@@ -63,9 +75,10 @@ export function createApi(options: { mode: 'mock' | 'real'; baseUrl?: string }):
         const now = new Date().toISOString();
         const project = { id: crypto.randomUUID(), name, created_at: now, updated_at: now,
           latest_run_status: null, latest_viewable_version_id: null };
-        items.push(project);
+        replace([...items,project]);
         return { ...project };
       },
+      async deleteProject(id) { replace(items.filter(p=>p.id!==id)); },
     };
   }
 
