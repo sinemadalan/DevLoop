@@ -291,5 +291,5 @@ def run_pipeline(context, ports, runner):
 
 def test_engine_environment_omits_unset_values(settings):
     assert worker.engine_environment(settings) == {
-        "MODEL_ID": "test-model", "PROVIDER_TIMEOUT_SEC": "120", "RUN_TIMEOUT_SEC": "30",
+        "MODEL_ID": "test-model", "PROVIDER_TIMEOUT_SEC": "300", "RUN_TIMEOUT_SEC": "30",
     }
