@@ -1,3 +1,5 @@
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from time import sleep
 from uuid import uuid4
 
@@ -84,6 +86,23 @@ class FakePipeline:
         version = ports.save_version(FILES.copy(), plan, "Örnek etkinlik listesi", base_id, round=0)
         if _cancelled_after_pause(ports):
             return RunOutcome("cancelled", version.id, None, None)
+
+        with TemporaryDirectory(prefix="devloop-mock-dist-") as dist_dir:
+            dist = Path(dist_dir)
+            (dist / "assets").mkdir()
+            (dist / "assets" / "preview.css").write_text(
+                "body { font-family: system-ui; margin: 3rem; background: #111827; color: white; }\n",
+                encoding="utf-8",
+            )
+            (dist / "index.html").write_text(
+                "<!doctype html><html lang=\"tr\"><head><meta charset=\"utf-8\">"
+                "<title>DevLoop örnek önizleme</title>"
+                "<link rel=\"stylesheet\" href=\"./assets/preview.css\"></head>"
+                "<body><main><h1>Etkinlikleri keşfet</h1><p>Gece Cazı · Moda Sahnesi</p>"
+                "</main></body></html>\n",
+                encoding="utf-8",
+            )
+            ports.save_build(version.id, dist_dir)
 
         ports.emit("testing", 0, "Mock raporu hazırlanıyor.", version.id)
         if _cancelled_after_pause(ports):

@@ -1,5 +1,4 @@
 from contextlib import ExitStack
-from difflib import unified_diff
 from pathlib import Path
 from shutil import copytree, rmtree
 from tempfile import TemporaryDirectory
@@ -12,14 +11,16 @@ from .db import begin_immediate
 from .engine.contract import EventLevel, VersionRef, VersionSnapshot
 from .models import Artifact, Report, Run, TestResult, Version, new_id
 from .schemas import TERMINAL_RUN_STATUSES, Report as ReportPayload, VersionStatus
+from .services.diffs import patch_text
 from .services.events import emit
-from .services.storage import ensure_directory
+from .services.storage import ensure_directory, normalize_path
 
 
 SOURCE_EXTENSIONS = {".ts", ".tsx", ".js", ".jsx", ".css", ".json", ".html", ".md", ".svg", ".png", ".txt"}
 MAX_FILES = 200
 MAX_FILE_SIZE = 512 * 1024
 MAX_SOURCE_SIZE = 5 * 1024 * 1024
+MAX_BUILD_SIZE = 50 * 1024 * 1024
 TerminalEvent = tuple[str, int, str, str | None, EventLevel]
 
 
@@ -55,15 +56,29 @@ def _diff(base: VersionSnapshot, files: dict[str, str]) -> dict:
     modified = sorted(path for path in files.keys() & before.keys() if files[path] != before[path])
     changes = []
     for path in sorted(added + deleted + modified):
-        lines = unified_diff(
-            before.get(path, "").splitlines(keepends=True),
-            files.get(path, "").splitlines(keepends=True),
-            fromfile=f"a/{path}" if path in before else "/dev/null",
-            tofile=f"b/{path}" if path in files else "/dev/null",
+        patch = patch_text(
+            before.get(path, ""), files.get(path, ""),
+            f"a/{path}" if path in before else "/dev/null",
+            f"b/{path}" if path in files else "/dev/null",
         )
-        patch = "".join(line if line.endswith("\n") else line + "\n\\ No newline at end of file\n" for line in lines)
         changes.append({"path": path, "unified_diff": patch})
     return {"base_version_id": base.id, "added": added, "modified": modified, "deleted": deleted, "changes": changes}
+
+
+def _validate_build(directory: Path) -> None:
+    if directory.is_symlink() or not directory.is_dir():
+        raise ValueError("Build output must be a directory.")
+    total = 0
+    for entry in directory.rglob("*"):
+        name = entry.relative_to(directory).as_posix()
+        if normalize_path(name) != name or entry.is_symlink() or not (entry.is_dir() or entry.is_file()):
+            raise ValueError("Build output must contain regular files and directories.")
+        if entry.is_file():
+            total += entry.stat().st_size
+            if total > MAX_BUILD_SIZE:
+                raise ValueError("Build output must be at most 50 MB.")
+    if not (directory / "index.html").is_file():
+        raise ValueError("Build output must contain index.html.")
 
 
 def _remove_source_tree(path: Path) -> None:
@@ -187,18 +202,14 @@ class DbPorts:
 
     def save_build(self, version_id: str, dist_dir: str) -> None:
         source = Path(dist_dir)
-        if source.is_symlink() or not source.is_dir():
-            raise ValueError("Build output must be a directory.")
-        for entry in source.rglob("*"):
-            if entry.is_symlink() or not (entry.is_dir() or entry.is_file()):
-                raise ValueError("Build output must contain regular files and directories.")
-
+        if ".." in source.parts:
+            raise ValueError("Build output path may not contain '..'.")
+        _validate_build(source)
         workspace = ensure_directory(self.data_dir, Path("tmp", self.run_id))
-        with TemporaryDirectory(dir=workspace) as staging:
+        with TemporaryDirectory(dir=workspace) as staging, ExitStack() as rollback:
             staged = Path(staging) / "dist"
             copytree(source, staged, symlinks=True)
-            if any(entry.is_symlink() for entry in staged.rglob("*")):
-                raise ValueError("Build output must not use symlinks.")
+            _validate_build(staged)
             with self.session_factory.begin() as session:
                 begin_immediate(session)
                 self._version(session, version_id, own_run=True)
@@ -206,8 +217,15 @@ class DbPorts:
                 destination = version_dir / "dist"
                 if destination.is_symlink():
                     raise ValueError("Build destination must not use symlinks.")
-                if not destination.is_dir():
+                if destination.exists():
+                    _validate_build(destination)
+                else:
                     staged.rename(destination)
+                    rollback.callback(_remove_source_tree, destination)
+                for entry in destination.rglob("*"):
+                    entry.chmod(0o555 if entry.is_dir() else 0o444)
+                destination.chmod(0o555)
+            rollback.pop_all()
 
     def get_version(self, version_id: str) -> VersionSnapshot:
         with self.session_factory() as session:

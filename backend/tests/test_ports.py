@@ -144,6 +144,12 @@ async def test_save_build_copies_dist_without_rewriting_the_source(ports, tmp_pa
     assert (version_dir / "dist" / "index.html").read_text() == "<main>Preview</main>"
     assert (version_dir / "dist" / "assets" / "cover.png").read_bytes() == b"\x89PNG\x00"
     assert (version_dir / "src" / "index.html").read_text() == "<main/>"
+    published = version_dir / "dist"
+    assert all(not path.stat().st_mode & (S_IWUSR | S_IWGRP | S_IWOTH)
+               for path in [published, *published.rglob("*")])
+    if os.geteuid() != 0:
+        with pytest.raises(PermissionError):
+            (published / "index.html").write_text("overwrite")
 
 
 async def test_save_build_rejects_symlinks(ports, tmp_path):
@@ -155,4 +161,20 @@ async def test_save_build_rejects_symlinks(ports, tmp_path):
     (dist / "unsafe.txt").symlink_to(outside)
     with pytest.raises(ValueError, match="regular files"):
         ports.save_build(version.id, str(dist))
+    assert not (ports.data_dir / "versions" / version.id / "dist").exists()
+
+
+@pytest.mark.parametrize("cause", ["missing index", "oversized", "parent segment"])
+async def test_save_build_validates_index_size_and_path(ports, tmp_path, cause):
+    version = ports.save_version({"index.html": "<main/>"}, {}, "build source", None, round=0)
+    dist = tmp_path / "dist"
+    dist.mkdir()
+    if cause != "missing index":
+        (dist / "index.html").write_text("<main>Preview</main>")
+    if cause == "oversized":
+        with (dist / "large.dat").open("wb") as file:
+            file.truncate(50 * 1024 * 1024)
+    location = tmp_path / "dist" / ".." / "dist" if cause == "parent segment" else dist
+    with pytest.raises(ValueError, match=r"index.html|50 MB|\.\."):
+        ports.save_build(version.id, str(location))
     assert not (ports.data_dir / "versions" / version.id / "dist").exists()
