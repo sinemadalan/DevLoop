@@ -1,3 +1,5 @@
 {
-  "status": "ok"
+  "status": "ok",
+  "pipeline_mode": "fake",
+  "isolation_available": false
 }

@@ -161,7 +161,46 @@
     "file_plan": [
       "index.html",
       "package.json",
+      "public/cover.png",
       "src/App.tsx"
     ]
-  }
+  },
+  "test_plan": {
+    "checks": [
+      {
+        "id": "807dd531-9c75-410d-9bfb-5ffb1a1a6608",
+        "requirement_id": "R1",
+        "expected": "Keşif sayfasında iki etkinlik kartı var.",
+        "severity": "major"
+      },
+      {
+        "id": "f992ee40-9a10-4a07-90fd-f6323b8564b0",
+        "requirement_id": "R2",
+        "expected": "Kart bağlantısı detay sayfasını açtı, yer ve tarih göründü.",
+        "severity": "blocker"
+      },
+      {
+        "id": "ea674904-e0d4-43a1-b0a7-dbc0023a1a19",
+        "requirement_id": "R3",
+        "expected": "Favori durumu yenilemeden sonra korundu ve çıkarma çalıştı.",
+        "severity": "major"
+      },
+      {
+        "id": "8cc15a91-5b69-49dd-bb92-db05e53d111c",
+        "requirement_id": "R4",
+        "expected": "Üç sayfada koyu arka plan ve açık metin görüldü.",
+        "severity": "minor"
+      },
+      {
+        "id": "731d99ba-39c4-4f49-a6f9-d9eca5bf0f60",
+        "requirement_id": "R5",
+        "expected": "390 px genişlikte kartlar tek sütun.",
+        "severity": "blocker"
+      }
+    ]
+  },
+  "expectation_changes": [],
+  "model_id": "demo-model-v1",
+  "mode": "recorded",
+  "fix_rounds": 0
 }

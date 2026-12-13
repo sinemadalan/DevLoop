@@ -1,5 +1,8 @@
 from dataclasses import dataclass
-from typing import Any, Protocol
+from typing import Literal, Protocol
+
+
+EventLevel = Literal["info", "warn", "error"]
 
 
 @dataclass
@@ -26,14 +29,47 @@ class VersionRef:
     number: int
 
 
+@dataclass
+class SandboxResult:
+    exit_code: int
+    stdout: str
+    stderr: str
+    timed_out: bool
+
+
+class Sandbox(Protocol):
+    def run(
+        self, workdir: str, cmd: list[str], timeout_sec: int, env: dict | None = None
+    ) -> SandboxResult:
+        """Mount workdir at /work and run cmd inside the container."""
+        ...
+
+    def available(self) -> bool: ...
+
+    def isolation_info(self) -> dict: ...
+
+
 class Ports(Protocol):
     def emit(
-        self, status: str, round: int, message: str, version_id: str | None = None
+        self,
+        status: str,
+        round: int,
+        message: str,
+        version_id: str | None = None,
+        level: EventLevel = "info",
     ) -> None: ...
 
     def save_version(
-        self, files: dict[str, str], plan: dict, summary: str, base_version_id: str | None
+        self,
+        files: dict[str, str],
+        plan: dict,
+        summary: str,
+        base_version_id: str | None,
+        round: int,
+        meta: dict | None = None,
     ) -> VersionRef: ...
+
+    def save_build(self, version_id: str, dist_dir: str) -> None: ...
 
     def save_report(
         self, version_id: str, report: dict, artifacts: list[tuple[str, bytes, str]]
@@ -55,4 +91,4 @@ class RunOutcome:
 
 
 class Pipeline(Protocol):
-    def run_pipeline(self, ctx: RunContext, ports: Ports, runner: Any) -> RunOutcome: ...
+    def run_pipeline(self, ctx: RunContext, ports: Ports, runner: Sandbox) -> RunOutcome: ...

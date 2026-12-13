@@ -5,7 +5,7 @@
   "round": 1,
   "latest_version_id": "757987df-8c79-459d-bebd-d1d430446ba9",
   "last_successful_version_id": "757987df-8c79-459d-bebd-d1d430446ba9",
-  "reference_url": null,
+  "reference_url": "/runs/acde5c91-b692-492e-8d54-6e1ab87bb2c8/reference",
   "error": null,
   "model_id": "demo-model-v1",
   "mode": "recorded",

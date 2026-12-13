@@ -9,6 +9,10 @@
       "size": 260
     },
     {
+      "path": "public/cover.png",
+      "size": 8192
+    },
+    {
       "path": "src/App.tsx",
       "size": 2425
     }
