@@ -79,7 +79,7 @@ def _run(ctx: RunContext, ports: Ports, runner: Sandbox, provider: GeminiProvide
                 ports.emit("correcting", round_number, f"{round_number}. düzeltme turu başlıyor.", latest_version_id)
             ports.emit("coding", round_number, "Uygulama kaynakları üretiliyor.", latest_version_id)
             version = generate_version(
-                ctx, design_spec, provider, ports,
+                ctx, design_spec, provider, ports, test_plan=frozen_plan.snapshot(),
                 round_number=round_number,
                 correction_version_id=latest_version_id if round_number else None,
                 findings=previous_findings if round_number else (),

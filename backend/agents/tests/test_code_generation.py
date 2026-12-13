@@ -12,11 +12,13 @@ from backend.app.engine.contract import Ports, RunContext, VersionRef, VersionSn
 
 CONTRACT_FIXTURES = Path(__file__).resolve().parents[3] / "contracts" / "fixtures"
 EVENT_FIXTURE = Path(__file__).with_name("fixtures") / "event_discovery"
+RUNNER_PLAN = Path(__file__).resolve().parents[3] / "runner" / "fixtures" / "event-discovery.json"
 
 
 class CodeGenerationTests(unittest.TestCase):
     def setUp(self):
         self.plan = json.loads((CONTRACT_FIXTURES / "report_passed.json").read_text(encoding="utf-8"))["design_spec"]
+        self.test_plan = json.loads(RUNNER_PLAN.read_text(encoding="utf-8"))
         self.ctx = RunContext("run-id", "project-id", "Koyu temalı etkinlik keşfi oluştur.", None, None, "test-model")
         self.provider = create_autospec(GeminiProvider, instance=True)
         self.ports = create_autospec(Ports, instance=True)
@@ -34,13 +36,17 @@ class CodeGenerationTests(unittest.TestCase):
         self.provider.generate_json.side_effect = lambda **request: request["validate"](self.output)
 
     def generate(self, **kwargs):
-        return generate_version(self.ctx, self.plan, self.provider, self.ports, **kwargs)
+        return generate_version(
+            self.ctx, self.plan, self.provider, self.ports, test_plan=self.test_plan, **kwargs,
+        )
 
     def test_first_version_saves_the_full_application_with_the_fixed_template(self):
         self.assertEqual(self.generate(), VersionRef("new-version", 2))
 
         request = json.loads(self.provider.generate_json.call_args.kwargs["prompt"])
-        self.assertEqual(request, {"request": self.ctx.prompt, "design_spec": self.plan})
+        self.assertEqual(request, {
+            "request": self.ctx.prompt, "design_spec": self.plan, "test_plan": self.test_plan,
+        })
         saved = self.ports.save_version.call_args.kwargs
         expected = {file["path"]: file["content"] for file in self.output["files"]}
         expected.update({path: (TEMPLATE_ROOT / path).read_bytes().decode("utf-8") for path in FIXED_PATHS})
@@ -90,6 +96,7 @@ class CodeGenerationTests(unittest.TestCase):
         request = json.loads(self.provider.generate_json.call_args.kwargs["prompt"])
         self.assertEqual(request["previous_files"], failed.files)
         self.assertEqual(request["findings"], ["R5: kartlar iki sütunda."])
+        self.assertEqual(request["test_plan"], self.test_plan)
 
     def test_rejects_protected_or_unsafe_writes_before_saving(self):
         for path in (
@@ -170,7 +177,9 @@ class CodeGenerationTests(unittest.TestCase):
             connection = connection_factory.return_value
             connection.getresponse.side_effect = [response_with(invalid), response_with(self.output)]
 
-            version = generate_version(self.ctx, self.plan, provider, self.ports)
+            version = generate_version(
+                self.ctx, self.plan, provider, self.ports, test_plan=self.test_plan,
+            )
 
         self.assertEqual(version, VersionRef("new-version", 2))
         self.assertEqual(connection.request.call_count, 2)

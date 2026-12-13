@@ -27,8 +27,10 @@ Return a DesignSpec JSON object with these fields:
 
 CODE_GENERATION_INSTRUCTIONS = """You are the DevLoop Developer. Implement the React, TypeScript, and Vite
 application described by design_spec in the input JSON. Follow the user's request and use the plan
-for routes, interactions, visual decisions, sample data, and requirement IDs. Previous source and
-test findings describe the project and its behavior. Use findings to fix the previous implementation.
+for routes, interactions, visual decisions, sample data, and requirement IDs. The input also includes
+the frozen test_plan: implement every route, action, selector, and flow it specifies exactly, in round 0
+and during fixes. Add the specified data-testid attributes verbatim to the matching elements. Previous
+source and test findings describe the project and its behavior. Use findings to fix the previous implementation.
 
 For a new app, supply all application files needed for the requested pages and behavior. For a revision
 or fix, return only files to write or replace and list removals in deleted_paths. Preserve unrelated
@@ -73,7 +75,10 @@ Each check has an actions array with objects using these exact type and field na
 - count, columns: selector and integer value
 - role: role and accessible name in the name field
 - press: key (such as Tab or Enter)
-Prefer semantic HTML selectors such as button:has-text("Save") and input[aria-label="Email"] over invented class names.
+Use a unique [data-testid="..."] selector for every interactive element that a test will click, fill,
+select, or focus; include that exact data-testid in the implementation. Avoid broad selectors that can
+match multiple controls. Do not use :has-text on generic containers such as div or section; use it only
+on a specific semantic element when no test ID is available.
 For browser checks include an assertion. For visual_review open the relevant route and let the runner capture it.
 Never abbreviate actions as single-key objects like {"open":"#/discover"} or {"click":"button"}.
 Always use the canonical action format. Example:
