@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from .errors import SchemaError
 from .prompts import CODE_GENERATION_INSTRUCTIONS, DEVELOPER_INSTRUCTIONS
 from .schemas import CodeOutput, JsonObject, validate_code_output, validate_design_spec
-from .source import apply_code_output, previous_source, template_files
+from .source import apply_code_output, previous_source, template_files, validate_application_imports
 
 if TYPE_CHECKING:
     from app.engine.contract import Ports, RunContext, VersionRef
@@ -66,7 +66,9 @@ def generate_version(
         output = validate_code_output(value)
         if set(output.affected_requirements) - requirement_ids:
             raise SchemaError("CodeOutput references an unknown requirement ID.")
-        return output, apply_code_output(output, base_files, fixed_files)
+        files = apply_code_output(output, base_files, fixed_files)
+        validate_application_imports(files)
+        return output, files
 
     output, files = provider.generate_json(
         instructions=CODE_GENERATION_INSTRUCTIONS,

@@ -105,29 +105,38 @@ def validate_snapshot(files: dict[str, str]) -> None:
         total += size
         if size > MAX_FILE_BYTES or total > MAX_SOURCE_BYTES:
             raise SchemaError("Source files exceed the per-file or version size limit.")
-        _validate_imports(path, content)
 
 
-def _validate_imports(path: str, content: str) -> None:
-    suffix = PurePosixPath(path).suffix.lower()
-    if suffix in {".js", ".jsx", ".ts", ".tsx"}:
-        specifiers = (
-            specifier
-            for pattern in (MODULE_IMPORT_RE, DYNAMIC_IMPORT_RE, REQUIRE_IMPORT_RE)
-            for specifier in pattern.findall(content)
+def validate_application_imports(files: dict[str, str]) -> None:
+    """Reject non-template packages before a generated version is saved."""
+    for path, content in files.items():
+        source_path = PurePosixPath(path)
+        suffix = source_path.suffix.lower()
+        if source_path.parts[0] == "src" and suffix in {".js", ".jsx", ".ts", ".tsx"}:
+            _validate_module_imports(path, content)
+        elif suffix == ".css" and source_path.parts[0] in {"src", "public"}:
+            _validate_css_imports(path, content)
+
+
+def _validate_module_imports(path: str, content: str) -> None:
+    specifiers = (
+        specifier
+        for pattern in (MODULE_IMPORT_RE, DYNAMIC_IMPORT_RE, REQUIRE_IMPORT_RE)
+        for specifier in pattern.findall(content)
+    )
+    for specifier in specifiers:
+        if specifier.startswith(("./", "../")) or specifier in ALLOWED_PACKAGES:
+            continue
+        raise SchemaError(
+            f"Unsupported external import '{specifier}' in {path}; use relative imports and the provided React packages only."
         )
-        for specifier in specifiers:
-            if specifier.startswith(("./", "../")) or specifier in ALLOWED_PACKAGES:
-                continue
-            raise SchemaError(
-                f"Unsupported external import '{specifier}' in {path}; use relative imports and the provided React packages only."
-            )
 
-    if suffix == ".css":
-        for match in CSS_IMPORT_RE.finditer(content):
-            specifier = match.group("specifier")
-            if specifier.startswith(("./", "../", "/", "http://", "https://", "data:")):
-                continue
-            raise SchemaError(
-                f"Unsupported CSS package import '{specifier}' in {path}; use plain CSS and relative local imports only."
-            )
+
+def _validate_css_imports(path: str, content: str) -> None:
+    for match in CSS_IMPORT_RE.finditer(content):
+        specifier = match.group("specifier")
+        if specifier.startswith(("./", "../", "/", "http://", "https://", "data:")):
+            continue
+        raise SchemaError(
+            f"Unsupported CSS package import '{specifier}' in {path}; use plain CSS and relative local imports only."
+        )
