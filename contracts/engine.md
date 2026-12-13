@@ -1,3 +1,5 @@
+v1 — FROZEN. Değişiklik yalnızca bug fix, Kişi 2 onayıyla.
+
 # Pipeline arayüzü
 
 Python tipleri [backend/app/engine/contract.py](../backend/app/engine/contract.py)
@@ -8,7 +10,7 @@ işlemleri yalnızca backend'in sağladığı `Ports` üzerinden yapar. Backend,
 ## Çağrı ve veri tipleri
 
 ```python
-def run_pipeline(ctx: RunContext, ports: Ports, runner: Any) -> RunOutcome: ...
+def run_pipeline(ctx: RunContext, ports: Ports, runner: Sandbox) -> RunOutcome: ...
 ```
 
 Pipeline nesnesi bu imzada bir metot sunar.
@@ -18,6 +20,7 @@ Pipeline nesnesi bu imzada bir metot sunar.
 | `RunContext` | `run_id: str`, `project_id: str`, `prompt: str`, `image_path: str \| None`, `base_version: VersionSnapshot \| None`, `model_id: str \| None` |
 | `VersionSnapshot` | `id: str`, `number: int`, `files: dict[str, str]`, `plan: dict \| None` |
 | `VersionRef` | `id: str`, `number: int` |
+| `SandboxResult` | `exit_code: int`, `stdout: str`, `stderr: str`, `timed_out: bool` |
 | `RunOutcome` | `status: str`, `latest_version_id: str \| None`, `last_successful_version_id: str \| None`, `error: dict \| None` |
 
 `image_path` referans yoksa `None` olur. `files` eşlemesinin anahtarları
@@ -25,16 +28,40 @@ sürüme göreli dosya yolları, değerleri UTF-8 metindir. `plan` varsa
 DesignSpec nesnesidir. Kimlikler, durumlar, hata kodları ve Report/DesignSpec
 şekilleri [api.md](api.md) ile aynıdır.
 
+## Sandbox protokolü
+
+```python
+class Sandbox(Protocol):
+    def run(
+        self, workdir: str, cmd: list[str], timeout_sec: int, env: dict | None = None
+    ) -> SandboxResult: ...
+    def available(self) -> bool: ...
+    def isolation_info(self) -> dict: ...
+```
+
+`workdir` container içinde `/work` olarak mount edilir. `cmd` bu dizinde,
+container içinde çalışır. `node_modules` container içindeki
+`/opt/template/node_modules` dizininden gelir. Host'a symlink yazılmaz.
+Üretilen projelerde Vite `base: './'` ile yapılandırılır. Bu ayarı Kişi 3
+şablonda yapar.
+
+`Sandbox.available()` değeri `False` ise model kodu çalıştırılmaz. Dinamik
+testler `not_run` olarak değerlendirilir ve run `failed` durumuyla,
+`ISOLATION_UNAVAILABLE` hatasıyla sonlanır.
+
 ## Ports protokolü
 
 ```python
 class Ports(Protocol):
     def emit(
-        self, status: str, round: int, message: str, version_id: str | None = None
+        self, status: str, round: int, message: str, version_id: str | None = None,
+        level: EventLevel = "info",
     ) -> None: ...
     def save_version(
-        self, files: dict[str, str], plan: dict, summary: str, base_version_id: str | None
+        self, files: dict[str, str], plan: dict, summary: str, base_version_id: str | None,
+        round: int, meta: dict | None = None,
     ) -> VersionRef: ...
+    def save_build(self, version_id: str, dist_dir: str) -> None: ...
     def save_report(
         self, version_id: str, report: dict, artifacts: list[tuple[str, bytes, str]]
     ) -> None: ...
@@ -45,9 +72,16 @@ class Ports(Protocol):
 
 - `emit` bir ilerleme olayı kaydeder. Backend `seq` ve `timestamp` alanlarını
   atar ve ilk `queued` olayını üretir. Kuyruk ve ilk üretim turu 0'dır.
-  Düzeltme turları 1–3 aralığındadır.
+  Düzeltme turları 1–3 aralığındadır. `level` değerleri `info`, `warn`
+  ve `error` olur, varsayılan `info` değeridir.
 - `save_version` dosyaları ve planı kaydeder, sürüm kimliği ile proje içi
-  sayıyı döndürür. Düzeltme turunda temel sürüm, düzeltilen sürümdür.
+  sayıyı döndürür. `round` üretim turudur. Düzeltme turunda temel sürüm,
+  düzeltilen sürümdür. İsteğe bağlı `meta` içinde `affected_requirements`
+  gereksinim kimliklerini, `deleted_paths` sürüme göreli dosya yollarını
+  taşır. Ek JSON alanları kullanılabilir. `meta`, `plan_json` yanında
+  `meta_json` olarak saklanır.
+- `save_build` runner'ın `dist_dir` ile verdiği Vite çıktısını backend
+  depolamasına kopyalar. Önizleme bu kopyayı sunar.
 - `save_report` Report ve artifact baytlarını kaydeder. Artifact üçlüsü
   `(filename, content_bytes, kind)` biçimindedir. Port, report'taki
   artifact kimliğini ilgili `path` dosya adı üzerinden eşler ve

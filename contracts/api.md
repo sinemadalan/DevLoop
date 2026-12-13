@@ -1,3 +1,5 @@
+v1 — FROZEN. Değişiklik yalnızca bug fix, Kişi 2 onayıyla.
+
 # DevLoop HTTP API
 
 Bu dosya frontend, backend ve demo arasındaki HTTP sözleşmesinin tek kaynağıdır.
@@ -32,8 +34,7 @@ gösterir.
 | 500 | Beklenmeyen sunucu hatası; kısa genel mesaj | `INTERNAL` |
 
 `error.run_id` hata bilinen bir run ile ilişkiliyse o run'ın kimliğidir, diğer
-durumlarda `null` olur. Bu aşamada sürüm uçları aynı zarfla HTTP 501 ve
-`NOT_IMPLEMENTED` döndürür.
+durumlarda `null` olur.
 
 ## Veri tipleri
 
@@ -41,9 +42,11 @@ durumlarda `null` olur. Bu aşamada sürüm uçları aynı zarfla HTTP 501 ve
 | --- | --- |
 | Project | `id`, `name`, `created_at`, `updated_at`, `latest_run_status` (Run status veya null), `latest_viewable_version_id` (UUID veya null) |
 | Run | `id`, `project_id`, `status`, `round` (integer), `latest_version_id`, `last_successful_version_id` (ikisi de UUID veya null), `reference_url` (string veya null), `error` (`{code,message}` veya null), `model_id` (string veya null), `mode`, `created_at`, `started_at`, `finished_at` (son ikisi nullable) |
-| Event | `run_id`, `seq` (integer, run başına 1'den başlar), `timestamp`, `status` (Run status), `round`, `message`, `version_id` (UUID veya null) |
-| Version | `id`, `project_id`, `run_id`, `number` (integer, proje başına 1'den artar), `base_version_id` (UUID veya null), `status`, `summary`, `created_at` |
-| Report | `version_id`, `round`, `duration_ms` (integer), `build` (`{status,logs}`), `checks` (Check dizisi), `findings` (string dizisi), `artifacts` (Artifact dizisi), `design_spec` (DesignSpec) |
+| Event | `run_id`, `seq` (integer, run başına 1'den başlar), `timestamp`, `status` (Run status), `round`, `message`, `version_id` (UUID veya null), `level` (`info`, `warn` veya `error`) |
+| Version | `id`, `project_id`, `run_id`, `number` (integer, proje başına 1'den artar), `base_version_id` (UUID veya null), `status`, `summary`, `created_at`, `round` (integer), `preview_available` (boolean) |
+| Report | `version_id`, `round`, `duration_ms` (integer), `build` (`{status,logs}`), `checks` (Check dizisi), `findings` (string dizisi), `artifacts` (Artifact dizisi), `design_spec` (DesignSpec), `test_plan` (TestPlan), `expectation_changes` (ExpectationChange dizisi), `model_id` (string veya null), `mode` (Run mode), `fix_rounds` (0–3 arası integer) |
+| TestPlan | Pipeline'ın test planını içeren JSON nesnesi |
+| ExpectationChange | `check_id` (Check UUID), `requirement_id` (DesignSpec gereksinim etiketi), `original_expected`, `new_expected`, `reason` (string) |
 | Check | `id`, `requirement_id` (DesignSpec gereksinim etiketi), `expected`, `observed`, `status`, `severity`, `evidence_ids` (artifact UUID dizisi) |
 | Artifact | `id`, `kind` (`screenshot` veya `log`), `path` (sürüme göreli dosya yolu) |
 | DesignSpec | `pages` (`{route,purpose,actions}` nesnelerinin dizisi), `components` (string dizisi), `data` (JSON nesnesi), `visual` (`{observed,decisions}`), `behavior`, `assumptions`, `requirements` (`{id,description,mandatory}` nesnelerinin dizisi), `file_plan` (göreli dosya yolları) |
@@ -51,6 +54,9 @@ durumlarda `null` olur. Bu aşamada sürüm uçları aynı zarfla HTTP 501 ve
 Ayrıca `logs` tek string, `actions`, `observed` (DesignSpec içinde),
 `decisions`, `behavior` ve `assumptions` string dizileri, `mandatory`
 boolean'dır.
+
+`preview_available`, sürümün saklanmış build çıktısı olduğunda `true`
+olur. `Report.fix_rounds`, rapor anına kadar yapılan düzeltme sayısıdır.
 
 - **Run status** `queued`, `planning`, `coding`, `testing`, `correcting`,
   `completed`, `failed`, `cancelled`, `interrupted`.
@@ -69,10 +75,12 @@ boolean'dır.
 
 ### GET /health
 
-İstek `GET /health`. Yanıt HTTP 200.
+İstek `GET /health`. Yanıt HTTP 200. `pipeline_mode` yapılandırılan
+`fake` veya `real` modudur. `isolation_available`, sandbox kullanılabilirliğini
+gösteren boolean'dır.
 
 ```json
-{"status":"ok"}
+{"status":"ok","pipeline_mode":"fake","isolation_available":false}
 ```
 
 ### POST /projects
@@ -108,7 +116,8 @@ sürümünün kimliğidir. Önizleme hazırlığı önizleme ucunda kontrol edil
 ```sh
 curl -X POST http://localhost:8000/projects/4d361a7d-5583-41f4-84d1-49887512938e/runs \
   -H 'Idempotency-Key: discovery-20261213-01' \
-  -F 'prompt=Koyu temalı etkinlik keşfi oluştur.'
+  -F 'prompt=Koyu temalı etkinlik keşfi oluştur.' \
+  -F 'image=@reference.png;type=image/png'
 ```
 
 `multipart/form-data` alanları `prompt` (zorunlu, trim sonrası 1–8000 karakter),
@@ -143,12 +152,13 @@ olarak tamamlanabilir.
 durumlarda `null` olur.
 
 ```json
-{"id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","status":"testing","round":0,"latest_version_id":"5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa","last_successful_version_id":null,"reference_url":null,"error":null,"model_id":"demo-model-v1","mode":"recorded","created_at":"2026-12-13T09:01:00Z","started_at":"2026-12-13T09:01:01Z","finished_at":null}
+{"id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","status":"testing","round":0,"latest_version_id":"5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa","last_successful_version_id":null,"reference_url":"/runs/acde5c91-b692-492e-8d54-6e1ab87bb2c8/reference","error":null,"model_id":"demo-model-v1","mode":"recorded","created_at":"2026-12-13T09:01:00Z","started_at":"2026-12-13T09:01:01Z","finished_at":null}
 ```
 
 ### GET /runs/{id}/reference
 
-İstek `GET /runs/{id}/reference`. Yanıt HTTP 200 ve `image/png` baytlarıdır.
+İstek `GET /runs/acde5c91-b692-492e-8d54-6e1ab87bb2c8/reference`.
+Yanıt HTTP 200 ve `image/png` baytlarıdır.
 Analiz kopyasının oranı korunur, uzun kenarı en çok 1568 pikseldir ve EXIF
 verisi kaldırılır. Run ya da referans görseli bulunamazsa HTTP 404 döner.
 
@@ -160,7 +170,7 @@ gerekmez. Yanıt HTTP 202 ve mevcut Run durumudur. Kuyruktaki run hemen
 yayımlanır. Terminal run aynı Run nesnesiyle döner.
 
 ```json
-{"id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","status":"completed","round":1,"latest_version_id":"757987df-8c79-459d-bebd-d1d430446ba9","last_successful_version_id":"757987df-8c79-459d-bebd-d1d430446ba9","reference_url":null,"error":null,"model_id":"demo-model-v1","mode":"recorded","created_at":"2026-12-13T09:01:00Z","started_at":"2026-12-13T09:01:01Z","finished_at":"2026-12-13T09:02:20Z"}
+{"id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","status":"completed","round":1,"latest_version_id":"757987df-8c79-459d-bebd-d1d430446ba9","last_successful_version_id":"757987df-8c79-459d-bebd-d1d430446ba9","reference_url":"/runs/acde5c91-b692-492e-8d54-6e1ab87bb2c8/reference","error":null,"model_id":"demo-model-v1","mode":"recorded","created_at":"2026-12-13T09:01:00Z","started_at":"2026-12-13T09:01:01Z","finished_at":"2026-12-13T09:02:20Z"}
 ```
 
 ### GET /runs/{id}/events
@@ -177,7 +187,7 @@ sonlanır.
 ```text
 id: 10
 event: progress
-data: {"run_id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","seq":10,"timestamp":"2026-12-13T09:02:20Z","status":"completed","round":1,"message":"İkinci sürümün tüm kontrolleri geçti.","version_id":"757987df-8c79-459d-bebd-d1d430446ba9"}
+data: {"run_id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","seq":10,"timestamp":"2026-12-13T09:02:20Z","status":"completed","round":1,"message":"İkinci sürümün tüm kontrolleri geçti.","version_id":"757987df-8c79-459d-bebd-d1d430446ba9","level":"info"}
 
 ```
 
@@ -187,7 +197,7 @@ data: {"run_id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","seq":10,"timestamp":"202
 Yanıt HTTP 200. Sürümler `number` azalan sırada gelir.
 
 ```json
-{"items":[{"id":"757987df-8c79-459d-bebd-d1d430446ba9","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","run_id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","number":2,"base_version_id":"5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa","status":"passed","summary":"Mobilde etkinlik kartları tek sütuna alındı.","created_at":"2026-12-13T09:02:00Z"},{"id":"5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","run_id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","number":1,"base_version_id":null,"status":"failed","summary":"Etkinlik keşfi, detay ve favoriler sayfaları oluşturuldu.","created_at":"2026-12-13T09:01:20Z"}]}
+{"items":[{"id":"757987df-8c79-459d-bebd-d1d430446ba9","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","run_id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","number":2,"base_version_id":"5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa","status":"passed","summary":"Mobilde etkinlik kartları tek sütuna alındı.","created_at":"2026-12-13T09:02:00Z","round":1,"preview_available":true},{"id":"5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","run_id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","number":1,"base_version_id":null,"status":"failed","summary":"Etkinlik keşfi, detay ve favoriler sayfaları oluşturuldu.","created_at":"2026-12-13T09:01:20Z","round":0,"preview_available":true}]}
 ```
 
 ### GET /versions/{id}/files
@@ -196,7 +206,7 @@ Yanıt HTTP 200. Sürümler `number` azalan sırada gelir.
 Yanıt HTTP 200. `path` sürüm köküne göreli, `size` bayt cinsindendir.
 
 ```json
-{"files":[{"path":"index.html","size":301},{"path":"package.json","size":260},{"path":"src/App.tsx","size":2425}]}
+{"files":[{"path":"index.html","size":301},{"path":"package.json","size":260},{"path":"public/cover.png","size":8192},{"path":"src/App.tsx","size":2425}]}
 ```
 
 İstek `GET /versions/757987df-8c79-459d-bebd-d1d430446ba9/files?path=src/App.tsx`.
@@ -205,6 +215,14 @@ HTTP 200 yanıtında `content` UTF-8 metindir. Aşağıdaki örnek kısaltılmı
 
 ```json
 {"path":"src/App.tsx","content":"import React from 'react';\n"}
+```
+
+İstek `GET /versions/757987df-8c79-459d-bebd-d1d430446ba9/files?path=public/cover.png`.
+Dosya binary ise yanıt HTTP 200, `content` alanı `null` ve `binary` alanı
+`true` olur.
+
+```json
+{"path":"public/cover.png","content":null,"binary":true}
 ```
 
 ### GET /versions/{id}/report
@@ -219,6 +237,11 @@ Yanıt HTTP 200 ve `design_spec` alanını taşıyan Report nesnesidir. Aşağı
   "version_id":"757987df-8c79-459d-bebd-d1d430446ba9",
   "round":1,
   "duration_ms":15640,
+  "model_id":"demo-model-v1",
+  "mode":"recorded",
+  "fix_rounds":1,
+  "test_plan":{"checks":[{"id":"27136110-d55b-4728-a094-52b7b7270296","requirement_id":"R5","expected":"390 px genişlikte kartlar tek sütun.","severity":"blocker"}]},
+  "expectation_changes":[],
   "build":{"status":"passed","logs":"vite build completed"},
   "checks":[{"id":"27136110-d55b-4728-a094-52b7b7270296","requirement_id":"R5","expected":"390 px genişlikte kartlar tek sütun.","observed":"390 px genişlikte kartlar tek sütun.","status":"passed","severity":"blocker","evidence_ids":["03ee1278-6926-4edd-84db-68a29912d466"]}],
   "findings":[],
