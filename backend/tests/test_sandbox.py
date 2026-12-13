@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import json
 from subprocess import CompletedProcess, TimeoutExpired, run
 from time import monotonic, sleep
 
@@ -225,3 +226,60 @@ def test_docker_builds_vite_config_without_host_node_modules(docker, tmp_path):
     assert result.exit_code == 0, result.stderr
     assert "./assets/" in (tmp_path / "dist" / "index.html").read_text()
     assert not (tmp_path / "node_modules").is_symlink()
+
+
+def test_seccomp_profile_denies_by_default_and_allows_chromium_namespaces():
+    profile = json.loads(sandbox.SECCOMP_PROFILE.read_text())
+    assert profile["defaultAction"] == "SCMP_ACT_ERRNO"
+    unconditional = {
+        name for rule in profile["syscalls"]
+        if rule["action"] == "SCMP_ACT_ALLOW" and not rule.get("includes") and not rule.get("args")
+        for name in rule["names"]
+    }
+    assert {"clone", "unshare", "setns", "chroot"} <= unconditional
+    assert not {"mount", "bpf", "init_module", "kexec_load", "reboot"} & unconditional
+    assert ":" not in str(sandbox.SECCOMP_PROFILE)
+
+
+def test_docker_run_applies_the_seccomp_profile(monkeypatch, tmp_path):
+    seen = []
+
+    class FakeProcess:
+        stdout = stderr = None
+
+        def __init__(self, args, **_):
+            seen.append(args)
+            from io import BytesIO
+            self.stdout, self.stderr = BytesIO(), BytesIO()
+            self.returncode = 0
+
+        def wait(self, timeout=None):
+            return 0
+
+        def poll(self):
+            return 0
+
+    monkeypatch.setattr(sandbox, "Popen", FakeProcess)
+    DockerSandbox().run(str(tmp_path), ["true"], 5)
+    args = seen[0]
+    assert args[args.index(f"seccomp={sandbox.SECCOMP_PROFILE}") - 1] == "--security-opt"
+    assert {"--cap-drop", "ALL", "no-new-privileges", "--read-only"} <= set(args)
+
+
+CHROMIUM_PROBE = """
+import { createRequire } from 'node:module'
+const req = createRequire('/opt/template/package.json')
+const { chromium } = req('playwright')
+const browser = await chromium.launch({ headless: true, chromiumSandbox: true, timeout: 20000 })
+const page = await browser.newPage()
+await page.setContent('<h1>sandboxed</h1>')
+console.log(await page.textContent('h1'))
+await browser.close()
+"""
+
+
+def test_chromium_launches_with_its_own_sandbox(docker, tmp_path):
+    (tmp_path / "probe.mjs").write_text(CHROMIUM_PROBE)
+    result = docker.run(str(tmp_path), ["node", "probe.mjs"], 120)
+    assert result.exit_code == 0, result.stderr[-2000:]
+    assert result.stdout.strip() == "sandboxed"

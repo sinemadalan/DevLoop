@@ -17,6 +17,12 @@ MEMORY_LIMIT = "2g"
 PIDS_LIMIT = "256"
 TMP_SIZE = "256m"
 RUNNER_USER = "10001:10001"
+# Docker's default seccomp profile plus clone/unshare/setns/chroot without
+# capabilities, so Chromium can build its own user-namespace sandbox inside a
+# container that runs with --cap-drop ALL. Derived from Playwright v1.66.0's
+# utils/docker/seccomp_profile.json (Apache-2.0); chroot added because the
+# upstream profile only grants it with CAP_SYS_CHROOT.
+SECCOMP_PROFILE = Path(__file__).resolve().parents[2] / "infra" / "runner" / "seccomp-chromium.json"
 
 
 DAEMON_WAKE_TIMEOUT_SEC = 20
@@ -108,6 +114,7 @@ class DockerSandbox:
             "reason_detail": REASON_DETAILS.get(observed.reason) if observed.reason else None,
             "cpus": float(CPU_LIMIT), "memory": MEMORY_LIMIT, "pids_limit": int(PIDS_LIMIT),
             "tmpfs": TMP_SIZE, "network": "none", "user": RUNNER_USER, "read_only": True,
+            "seccomp": SECCOMP_PROFILE.name,
         }
 
     def _containers(self):
@@ -142,6 +149,7 @@ class DockerSandbox:
             "docker", "run", "--rm", "--network", "none", "--user", RUNNER_USER, "--read-only",
             "--tmpfs", f"/tmp:rw,size={TMP_SIZE}", "--cpus", CPU_LIMIT, "--memory", MEMORY_LIMIT,
             "--pids-limit", PIDS_LIMIT, "--security-opt", "no-new-privileges", "--cap-drop", "ALL",
+            "--security-opt", f"seccomp={SECCOMP_PROFILE}",
             "-v", f"{workspace}:/work:rw", "-w", "/work",
             "-e", "NODE_PATH=/opt/template/node_modules", *env_args,
             "--name", name, "--pull", "never", "--log-driver", "none", RUNNER_IMAGE, *cmd,
