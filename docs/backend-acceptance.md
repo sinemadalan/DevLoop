@@ -202,3 +202,62 @@ mod sürüm üretemiyor.
   istekle tekrarlanacak.
 - A'nın geçmesi için yukarıdaki prompt veya doğrulayıcı düzeltmesi gerekiyor.
   Yoksa model büyük olasılıkla yine Tailwind'e yönelir.
+
+### Tur 3 — URL engeli `f981f77` sonrası
+
+13 Aralık 2026, `integration/day1` `86a6100`. Gemini anahtarı yenilendi.
+`GeminiProvider.from_env()` ile tek bir `generate_json` bağlantı testi yapıldı:
+HTTP 200, tek deneme, 2.7 s. Yeni kaynak doğrulayıcısı denendi: inline SVG
+`xmlns` (`.tsx`, `.ts`, CSS `data:` URL) kabul ediliyor,
+`https://cdn.tailwindcss.com` reddediliyor. Provider 300 s, run 1800 s.
+`mode=real`, `model_id=gemini-3.8-flash`.
+
+| Senaryo | Proje | Run | Süre | Round | Sonuç |
+| --- | --- | --- | --- | --- | --- |
+| A3 | `9bd011ea-6fee-4adb-9048-cf80c0347db1` | `54e21e85-e126-4366-9db5-7fd2febd2608` | 992 s | 3 | `failed PROVIDER_TIMEOUT` (round 3 kod üretimi) |
+| B3 | `f4925703-2998-4899-9405-3d53a2c90c67` | `5b2b77af-4a71-4022-a3fc-22642d1c3e06` | 194 s | 0 | `cancelled` (coding sırasında, bilerek) |
+
+#### Senaryo A3
+
+Planlama 60 s sürdü. Kod üretimi round 0'da 108 s, round 1'de 290 s, round
+2'de 204 s sürdü. Round 3'te 300 s'lik provider sınırına takıldı.
+
+| Sürüm | Round | Durum | Build | p / f / nr / rr | fix_rounds |
+| --- | --- | --- | --- | --- | --- |
+| `de038526-6d7b-4f02-b364-a1873c36996b` | 0 | `failed` | `passed` | 1 / 6 / 0 / 0 | 0 |
+| `007e27d0-8c0f-4622-b910-ae4d8810db2d` | 1 | `failed` | `passed` | 2 / 5 / 0 / 0 | 1 |
+| `0360ad22-c8a6-4733-8ab0-b9f74fc1c14b` | 2 | `failed` | `passed` | 3 / 4 / 0 / 0 | 2 |
+
+- Build her turda geçti. Tailwind ya da CDN kullanılmadı, CSS düz yazıldı.
+- Geçen kontrol sayısı turdan tura arttı: 1 → 2 → 3.
+- Kalan dört hatanın hepsi Playwright strict mode ihlali. Test planındaki
+  seçiciler (`main`, `input[type='checkbox']`, `:is(li, article, div):has-text(...)`,
+  `:is(section, div):has-text('%')`) birden fazla öğeyle eşleşiyor. Test planı
+  dondurulmuş olduğu için düzeltme turları bunu değiştiremiyor, uygulama
+  doğru çalışsa bile kontrol düşüyor.
+- Round 3'te kod üretimi çağrısı 300 s'yi aştı, run `PROVIDER_TIMEOUT` ile
+  bitti. Round 1 de 290 s ile sınıra yaklaşmıştı.
+- **8001 önizlemesi** (son sürüm `0360ad22`): `#/` ve `#/tamamlananlar`,
+  masaüstü ve mobil.
+  - Her rota HTTP 200 döndü, yatay taşma yok.
+  - Görev formu, kategori ve öncelik filtreleri, sekmeler ve istatistik
+    kartları stilli ve kullanılabilir.
+  - Konsolda tek bir 404 var: tarayıcının otomatik favicon isteği.
+  - Kanıtlar: `docs/demo/real-pilot/pilot-a3-{root,tamamlananlar}-{desktop,mobile}.png`
+    ve `pilot-a3-preview.json`.
+
+#### Senaryo B3
+
+A3 bittikten 1 dk sonra kuyruğa alındı. Planlama 70 s sürdü. Kod üretimi
+sırasında iptal edildi (`POST /runs/{id}/cancel` → 202, 12:56:27'de
+`cancelled`). Gerekçe: A3'teki seçici sorunu düzeltilmeden aynı biçimde
+takılacaktı. Sürüm oluşmadı. İptalden sonra runner container'ı,
+`data/tmp/<run>` çalışma alanı ve run alt süreci kalmadı.
+
+#### AI motoru için bulgular (Kişi 3)
+
+| Dosya:satır | Beklenen | Gözlenen |
+| --- | --- | --- |
+| `runner/browser.mjs:67-83` | `click`, `fill`, `select`, `visible` tek öğeye çözülür, ör. `.first()` ya da benzersizlik kontrolü | Strict locator kullanılıyor, çoklu eşleşme kontrolü her turda düşürüyor |
+| `backend/agents/prompts/__init__.py:76` | Test planı tek öğeyle eşleşen seçiciler üretir (ör. `data-testid`) ve kod bu kimlikleri koyar | `main`, `select`, `h1, h2, h3` gibi geniş seçiciler |
+| `backend/agents/provider.py` (timeout) | Büyük düzeltme turlarında kod üretimi provider sınırına sığar | Round 3 kod üretimi 300 s'yi aştı. `.env`'de `PROVIDER_TIMEOUT_SEC=600` ile tekrarlanacak |
