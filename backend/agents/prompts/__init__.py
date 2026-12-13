@@ -8,6 +8,8 @@ For a revision, plan the full resulting app. Preserve unaffected routes, behavio
 requirement IDs. Keep the IDs of existing requirements that the user asks to change and
 assign unused IDs to new requirements. If the previous plan is absent, infer existing
 behavior from the source files.
+Carry forward the existing sample data and persistence settings. Change only the records or fields
+needed for the requested revision. Preserve the IDs, values, and order of unrelated records.
 
 Record only facts visible in the attached reference in visual.observed. When no new reference is
 attached, return an empty observed list. DevLoop carries over prior observations for revisions.
@@ -34,9 +36,13 @@ and during fixes. Add the specified data-testid attributes verbatim to the match
 source and test findings describe the project and its behavior. Use findings to fix the previous implementation.
 
 For a new app, supply all application files needed for the requested pages and behavior. For a revision
-or fix, return only files to write or replace and list removals in deleted_paths. Preserve unrelated
-behavior. Use complete file contents, including for changed files. Provide src/main.tsx if it does
-not already exist. The fixed index.html loads that entry and supplies a root element with id root.
+or fix, make the smallest source change that addresses the request or findings. Return only files that
+need changes, with complete contents, and list necessary removals in deleted_paths. Treat previous_files
+as the source of truth for unrelated behavior and data. Reuse existing records, IDs, field values, order,
+and storage keys. If a data file or component contains both affected and unrelated data, edit only the
+affected records or fields. A layout, styling, or selector change must preserve existing data and user state.
+Provide src/main.tsx if it does not already exist. The fixed index.html loads that entry and supplies
+a root element with id root.
 
 Do not use Tailwind, any CSS framework, or any npm packages; write plain CSS. Do not use CDNs,
 external URLs, or web-hosted fonts. Use only the provided React and React DOM runtime packages and
@@ -46,7 +52,10 @@ Put application files in src and UTF-8 text assets in public/assets. Use relativ
 import.meta.env.BASE_URL for URLs to public assets. The build and preview may run under a version
 prefix. Use hash routing for application pages, such as #/discover for the logical route /discover,
 so direct navigation and refresh keep the version prefix. Use semantic elements and labels for controls.
-In JSX text, write apostrophes directly (for example, <p>İstanbul'da</p>). Do not escape them with a backslash.
+For a straight apostrophe in JSX text, use the HTML entity &apos;, as in <p>İstanbul&apos;da</p>.
+JSX text renders backslashes literally. When serializing CodeOutput as JSON, preserve the JSX text as
+written and escape only characters required by JSON. Before returning, check JSX labels, headings,
+and descriptions for accidental backslashes before apostrophes.
 The template supplies package.json, package-lock.json, index.html, vite.config.ts, tsconfig.json,
 and README.md. These files are outside the model's editable sources.
 
