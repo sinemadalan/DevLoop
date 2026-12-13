@@ -1,7 +1,7 @@
 import json
 import unittest
 from pathlib import Path
-from unittest.mock import create_autospec
+from unittest.mock import Mock, create_autospec, patch
 
 from backend.agents.developer import generate_version
 from backend.agents.errors import SchemaError
@@ -103,6 +103,64 @@ class CodeGenerationTests(unittest.TestCase):
                     self.generate()
                 self.output["files"].pop()
         self.ports.save_version.assert_not_called()
+
+    def test_rejects_external_packages_and_css_framework_imports_before_saving(self):
+        cases = (
+            ("src/App.tsx", "import { useState } from 'some-package'"),
+            ("src/App.tsx", "const module = await import('some-package')"),
+            ("src/App.tsx", "const module = require('some-package')"),
+            ("src/styles.css", '@import "tailwindcss";'),
+            ("src/App.tsx", 'const scriptUrl = "https://cdn.tailwindcss.com";'),
+        )
+        for path, content in cases:
+            with self.subTest(path=path, content=content):
+                self.output["files"] = [
+                    {"path": "src/main.tsx", "content": "import './App'"},
+                    {"path": path, "content": content},
+                ]
+                with self.assertRaises(SchemaError):
+                    self.generate()
+        self.ports.save_version.assert_not_called()
+
+    def test_allows_svg_namespace_url_without_allowing_external_urls_elsewhere(self):
+        self.output["files"] = [
+            {"path": "src/main.tsx", "content": "import './App'"},
+            {"path": "src/App.tsx", "content": "export default function App() { return <svg /> }"},
+            {"path": "src/icon.svg", "content": '<svg xmlns="http://www.w3.org/2000/svg"></svg>'},
+        ]
+
+        self.generate()
+
+        self.ports.save_version.assert_called_once()
+
+    def test_retries_tailwind_import_and_saves_clean_second_generation(self):
+        invalid = dict(self.output)
+        invalid["files"] = [
+            *self.output["files"],
+            {"path": "src/styles/generated.css", "content": '@import "tailwindcss";'},
+        ]
+
+        def response_with(output):
+            response = Mock(status=200)
+            response.read.return_value = json.dumps({
+                "candidates": [{
+                    "finishReason": "STOP",
+                    "content": {"parts": [{"text": json.dumps(output)}]},
+                }],
+            }).encode()
+            return response
+
+        provider = GeminiProvider(model_id="test-model", api_key="test-key")
+        with patch("backend.agents.provider.HTTPSConnection") as connection_factory:
+            connection = connection_factory.return_value
+            connection.getresponse.side_effect = [response_with(invalid), response_with(self.output)]
+
+            version = generate_version(self.ctx, self.plan, provider, self.ports)
+
+        self.assertEqual(version, VersionRef("new-version", 2))
+        self.assertEqual(connection.request.call_count, 2)
+        self.ports.save_version.assert_called_once()
+        self.assertNotIn("src/styles/generated.css", self.ports.save_version.call_args.kwargs["files"])
 
     def test_rejects_duplicate_or_conflicting_paths(self):
         for extra_files in (

@@ -1,7 +1,11 @@
 import base64
 import json
 import os
+import re
+import time
 from collections.abc import Callable, Sequence
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from http.client import HTTPSConnection, HTTPException
 from pathlib import Path
 from typing import TypeVar
@@ -12,6 +16,8 @@ from .schemas import JsonObject, decode_json_object
 
 
 T = TypeVar("T")
+RETRYABLE_HTTP_STATUSES = {429, 503}
+RETRY_DELAYS_SEC = (5, 15)
 
 
 class GeminiProvider:
@@ -80,25 +86,67 @@ class GeminiProvider:
         }
         headers = {"x-goog-api-key": self._api_key, "Content-Type": "application/json"}
         path = f"/v1beta/models/{quote(self.model_id, safe='')}:generateContent"
-        connection = HTTPSConnection("generativelanguage.googleapis.com", timeout=self.timeout_sec)
-        try:
-            connection.request("POST", path, body=json.dumps(payload), headers=headers)
-            response = connection.getresponse()
-            if response.status in (408, 504):
-                raise ProviderTimeout("Model provider timed out.")
-            if response.status != 200:
-                raise ProviderError(f"Model provider returned HTTP {response.status}.")
+        for attempt in range(len(RETRY_DELAYS_SEC) + 1):
+            connection = HTTPSConnection("generativelanguage.googleapis.com", timeout=self.timeout_sec)
+            retry_delay = None
             try:
-                result = json.loads(response.read())
-            except (ValueError, RecursionError):
-                raise ProviderError("Model provider returned an invalid response.") from None
-        except TimeoutError:
-            raise ProviderTimeout("Model provider timed out.") from None
-        except (OSError, HTTPException):
-            raise ProviderError("Could not contact the model provider.") from None
-        finally:
-            connection.close()
-        return _response_text(result)
+                connection.request("POST", path, body=json.dumps(payload), headers=headers)
+                response = connection.getresponse()
+                if response.status in (408, 504):
+                    raise ProviderTimeout("Model provider timed out.")
+                if response.status != 200:
+                    error_status = _google_error_status(response.read())
+                    if response.status in RETRYABLE_HTTP_STATUSES and attempt < len(RETRY_DELAYS_SEC):
+                        retry_delay = _retry_after_seconds(response, RETRY_DELAYS_SEC[attempt])
+                    else:
+                        detail = f" ({error_status})" if error_status else ""
+                        raise ProviderError(f"Model provider returned HTTP {response.status}{detail}.")
+                else:
+                    try:
+                        result = json.loads(response.read())
+                    except (ValueError, RecursionError):
+                        raise ProviderError("Model provider returned an invalid response.") from None
+            except TimeoutError:
+                raise ProviderTimeout("Model provider timed out.") from None
+            except (OSError, HTTPException):
+                raise ProviderError("Could not contact the model provider.") from None
+            finally:
+                connection.close()
+
+            if retry_delay is not None:
+                time.sleep(retry_delay)
+                continue
+            return _response_text(result)
+
+        raise ProviderError("Model provider retries were exhausted.")
+
+
+def _google_error_status(body: bytes) -> str | None:
+    try:
+        payload = json.loads(body)
+    except (ValueError, RecursionError):
+        return None
+    error = payload.get("error") if isinstance(payload, dict) else None
+    status = error.get("status") if isinstance(error, dict) else None
+    if isinstance(status, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,63}", status):
+        return status
+    return None
+
+
+def _retry_after_seconds(response, fallback: int) -> float:
+    value = response.getheader("Retry-After")
+    if not isinstance(value, str) or not value.strip():
+        return float(fallback)
+    try:
+        return max(0.0, float(value.strip()))
+    except ValueError:
+        try:
+            retry_at = parsedate_to_datetime(value)
+            if retry_at.tzinfo is None:
+                retry_at = retry_at.replace(tzinfo=timezone.utc)
+            return max(0.0, (retry_at - datetime.now(timezone.utc)).total_seconds())
+        except (TypeError, ValueError, OverflowError):
+            return float(fallback)
 
 
 def _response_text(result: object) -> str:

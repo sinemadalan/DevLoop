@@ -18,6 +18,21 @@ MAX_FILE_BYTES = 512 * 1024
 MAX_SOURCE_BYTES = 5 * 1024 * 1024
 INVALID_PATH_CHARS = re.compile(r'[\x00-\x1f<>:"\\|?*]')
 DEVICE_NAME = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])", re.IGNORECASE)
+MODULE_IMPORT_RE = re.compile(
+    r"""(?m)^\s*(?:import\s+(?:type\s+)?(?:[\w$*{},\s]+?\s+from\s+)?|export\s+(?:type\s+)?[\w$*{},\s]+?\s+from\s+)['\"]([^'\"]+)['\"]"""
+)
+DYNAMIC_IMPORT_RE = re.compile(r"\bimport\s*\(\s*['\"]([^'\"]+)['\"]\s*\)")
+REQUIRE_IMPORT_RE = re.compile(r"\brequire\s*\(\s*['\"]([^'\"]+)['\"]\s*\)")
+CSS_IMPORT_RE = re.compile(
+    r"@import\s+(?:url\(\s*)?(?P<quote>['\"]?)(?P<specifier>[^'\"()\s;]+)(?P=quote)\s*\)?",
+    re.IGNORECASE,
+)
+EXTERNAL_URL_RE = re.compile(r"https?://", re.IGNORECASE)
+SVG_XMLNS_URL_RE = re.compile(
+    r"""\bxmlns(?::[\w.-]+)?\s*=\s*(['"])https?://www\.w3\.org(?:/[^'"\s<>]*)?\1""",
+    re.IGNORECASE,
+)
+ALLOWED_PACKAGES = {"react", "react-dom", "react-dom/client", "react/jsx-runtime"}
 
 
 def _source_path(path: str, *, previous: bool = False) -> PurePosixPath:
@@ -95,3 +110,42 @@ def validate_snapshot(files: dict[str, str]) -> None:
         total += size
         if size > MAX_FILE_BYTES or total > MAX_SOURCE_BYTES:
             raise SchemaError("Source files exceed the per-file or version size limit.")
+
+
+def validate_application_imports(files: dict[str, str]) -> None:
+    """Reject non-template packages before a generated version is saved."""
+    for path, content in files.items():
+        source_path = PurePosixPath(path)
+        suffix = source_path.suffix.lower()
+        if source_path.parts[0] in {"src", "public"}:
+            searchable_content = SVG_XMLNS_URL_RE.sub("", content) if suffix == ".svg" else content
+            if EXTERNAL_URL_RE.search(searchable_content):
+                raise SchemaError(f"External URLs are not allowed in generated source ({path}).")
+        if source_path.parts[0] == "src" and suffix in {".js", ".jsx", ".ts", ".tsx"}:
+            _validate_module_imports(path, content)
+        elif suffix == ".css" and source_path.parts[0] in {"src", "public"}:
+            _validate_css_imports(path, content)
+
+
+def _validate_module_imports(path: str, content: str) -> None:
+    specifiers = (
+        specifier
+        for pattern in (MODULE_IMPORT_RE, DYNAMIC_IMPORT_RE, REQUIRE_IMPORT_RE)
+        for specifier in pattern.findall(content)
+    )
+    for specifier in specifiers:
+        if specifier.startswith(("./", "../")) or specifier in ALLOWED_PACKAGES:
+            continue
+        raise SchemaError(
+            f"Unsupported external import '{specifier}' in {path}; use relative imports and the provided React packages only."
+        )
+
+
+def _validate_css_imports(path: str, content: str) -> None:
+    for match in CSS_IMPORT_RE.finditer(content):
+        specifier = match.group("specifier")
+        if specifier.startswith(("./", "../", "/", "http://", "https://", "data:")):
+            continue
+        raise SchemaError(
+            f"Unsupported CSS package import '{specifier}' in {path}; use plain CSS and relative local imports only."
+        )

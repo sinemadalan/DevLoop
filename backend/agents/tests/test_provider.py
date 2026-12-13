@@ -3,7 +3,7 @@ import json
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock, patch
+from unittest.mock import Mock, call, patch
 
 from backend.agents.errors import ProviderError, ProviderTimeout, SchemaError
 from backend.agents.prompts import DEVELOPER_INSTRUCTIONS, TESTER_INSTRUCTIONS
@@ -14,14 +14,18 @@ from backend.agents.schemas import validate_design_spec, validate_test_plan
 FIXTURES = Path(__file__).resolve().parents[3] / "contracts" / "fixtures"
 
 
-def response_with(text, *, finish_reason="STOP"):
-    response = Mock(status=200)
-    response.read.return_value = json.dumps({
-        "candidates": [{
+def response_with(text, *, finish_reason="STOP", status=200, retry_after=None, error_status=None):
+    response = Mock(status=status)
+    body = (
+        {"error": {"status": error_status}}
+        if error_status
+        else {"candidates": [{
             "finishReason": finish_reason,
             "content": {"parts": [{"text": "internal thinking", "thought": True}, {"text": text}]},
-        }],
-    }).encode()
+        }]}
+    )
+    response.read.return_value = json.dumps(body).encode()
+    response.getheader.return_value = retry_after
     return response
 
 
@@ -83,7 +87,10 @@ class GeminiProviderTests(unittest.TestCase):
         self.assertEqual(self.connection.request.call_count, 2)
 
     def test_timeout_and_http_error_are_distinct_and_do_not_retry(self):
-        for failure, error in ((TimeoutError(), ProviderTimeout), (Mock(status=401), ProviderError)):
+        unauthorized = Mock(status=401)
+        unauthorized.read.return_value = b"{}"
+        unauthorized.getheader.return_value = None
+        for failure, error in ((TimeoutError(), ProviderTimeout), (unauthorized, ProviderError)):
             with self.subTest(error=error):
                 self.connection.request.reset_mock()
                 self.connection.getresponse.side_effect = [failure]
@@ -91,6 +98,33 @@ class GeminiProviderTests(unittest.TestCase):
                     self.generate()
                 self.assertNotIn("test-key", str(raised.exception))
                 self.assertEqual(self.connection.request.call_count, 1)
+
+    def test_retries_429_and_503_and_honors_retry_after(self):
+        self.connection.getresponse.side_effect = [
+            response_with("", status=429, retry_after="7", error_status="RESOURCE_EXHAUSTED"),
+            response_with("", status=503, error_status="UNAVAILABLE"),
+            response_with(json.dumps(self.spec)),
+        ]
+
+        with patch("backend.agents.provider.time.sleep") as sleep:
+            self.assertEqual(self.generate(), self.spec)
+
+        self.assertEqual(self.connection.request.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(7.0), call(15.0)])
+
+    def test_rate_limit_retries_at_most_twice_and_reports_google_status(self):
+        self.connection.getresponse.side_effect = [
+            response_with("", status=429, error_status="RESOURCE_EXHAUSTED")
+            for _ in range(3)
+        ]
+
+        with patch("backend.agents.provider.time.sleep") as sleep:
+            with self.assertRaisesRegex(ProviderError, r"HTTP 429 \(RESOURCE_EXHAUSTED\)") as raised:
+                self.generate()
+
+        self.assertEqual(self.connection.request.call_count, 3)
+        self.assertEqual(sleep.call_args_list, [call(5.0), call(15.0)])
+        self.assertNotIn("test-key", str(raised.exception))
 
     def test_blocked_requests_and_responses_are_provider_errors(self):
         blocked_prompt = Mock(status=200)
