@@ -434,3 +434,47 @@ A kuyruğa alındı.
 | --- | --- | --- |
 | `backend/agents/developer.py:21-28`, `backend/agents/prompts/__init__.py:12-14` | Görselsiz revizyonda mevcut tasarım korunur ve yeni planın `visual.observed` alanı boş kalır | B5 planındaki sekiz görsel gözlem planlama girdisine taşınıyor. Model iki istekte de dolu `visual.observed` döndürdü ve doğrulama sürüm üretiminden önce durdu |
 | `infra/runner/Dockerfile:12-16` | Gerçek export'un lockfile bağımlılıkları ağsız kurulum için runner önbelleğinde bulunur | `/opt/devloop-npm-cache` fixture lockfile'ıyla dolduruluyor. Gerçek A5 lockfile'ındaki `csstype@3.2.4` bu önbellekte yok |
+
+### Tur 7 — B6
+
+13 Aralık 2026. AI commit'i `5f1aa9fd834b0bf9b54dae633d19913c83c434af`
+`integration/day1` dalına `2ee7472` ile alındı. Merge yalnızca
+`backend/agents/pipeline.py`, `backend/agents/prompts/__init__.py` ve
+`backend/agents/tests/test_pipeline.py` dosyalarını değiştirdi.
+Backend'de 156 test ve 51 alt test geçti. Aktif run bulunmadığı
+doğrulandıktan sonra backend yeniden başlatıldı. `/health` sonucu
+`{"status":"ok","pipeline_mode":"real","isolation_available":true}`.
+
+`Pilot B6 Gece Atlası` projesi `5fca74e6-84ac-4d48-8e21-a656c723e840`.
+Referans `docs/demo/reference-dark.png` (PNG, 1536 × 1024, 1.985.473 bayt).
+API referansı HTTP 200 ve `image/png` ile sundu. Model
+`gemini-3.8-flash`. Her denemede ayrı bir idempotency anahtarıyla
+aynı referans ve prompt gönderildi.
+
+> Referanstaki koyu temayla keşif, detay ve favoriler ekranlarını oluştur: /discover, /events/:id, /favorites. Kategori filtresi, favoriler ve mobilde tek sütun olsun.
+
+| Deneme | Run | SSE round'ları | Süre | Sonuç |
+| --- | --- | --- | --- | --- |
+| İlk | `4b20f8ce-22e0-42c4-9ffd-559a71be2d8c` | 0 | 337,5 sn | `failed / SCHEMA_ERROR` |
+| İkinci | `0416e0e3-7809-4859-90a7-cc2b9e238fc0` | 0 | 25,3 sn | `failed / PROVIDER_ERROR` (HTTP 429) |
+| 120 sn bekleme sonrası | `b4a39634-cc6f-417a-8b64-478ad07886af` | 0 | 23,3 sn | `failed / PROVIDER_ERROR` (HTTP 429) |
+
+| Kontrol | Beklenen | Gözlenen |
+| --- | --- | --- |
+| SSE | Run son olaya kadar izlenir | İlk deneme `queued → planning → coding → failed`. Diğer iki deneme `queued → planning → failed`. Her akış terminal olayla kapandı |
+| Sürüm, düzeltme ve kontroller | Başarısız zorunlu kontroller düzeltme turunu açar. Her sürümde p / f / nr / rr ve `fix_rounds` kaydedilir | Üç denemede de `latest_version_id=null` ve sürüm listesi boş. Düzeltme turu, kontrol sayıları ve `fix_rounds` gözlenemedi |
+| Görsel inceleme | Diğer zorunlu kontroller geçince run `error.code=REVIEW_REQUIRED` ile biter. `visual_review` sonucu `review_required` olur ve rapora referans ile tarayıcı ekran görüntüsü eklenir | Yüklenen referans run API'sinden okunabildi. Sürüm ve rapor oluşmadığı için görsel kontrol ve rapor ekleri doğrulanamadı |
+| R6 ve alt başlık | Favori kontrolü kendi aksiyonlarıyla önkoşulunu kurar. Keşif alt başlığında `İstanbul\\'da` görünmez | Test planı ve önizleme sunulmadığı için doğrulanamadı |
+| 8001 önizlemesi | Keşif, favoriler ve bir etkinlik rotası masaüstü ve mobilde açılır | B6 sürümü oluşmadığından altı ekran görüntüsü alınamadı |
+
+#### Bulgular
+
+| Dosya:satır | Beklenen | Gözlenen |
+| --- | --- | --- |
+| `backend/agents/prompts/__init__.py:40-44`, `backend/agents/developer.py:66-79`, `backend/agents/source.py:115-123` | Üretilen kaynak yerel varlıklar kullanır ve doğrulamadan sonra sürüm kaydedilir | İlk deneme `External URLs are not allowed in generated source (src/data/eventsData.ts).` hatasıyla kayıttan önce durdu |
+| `backend/agents/provider.py:95-103` | Model sağlayıcısı planlamayı tamamlar | Sonraki iki deneme sağlayıcının tekrarlarından sonra `HTTP 429 (RESOURCE_EXHAUSTED)` ile bitti. `/health` izolasyonu kullanılabilir göstermeye devam etti |
+
+`backend/agents/tests/test_pipeline.py:211-238` içindeki test, görsel
+inceleme beklerken başarısız zorunlu kontrolün düzeltme turuna girdiğini ve
+kontrol geçtikten sonra `REVIEW_REQUIRED` döndüğünü doğruladı. B6 bunu
+gerçek model ve tarayıcıyla sınama aşamasına ulaşamadı.
