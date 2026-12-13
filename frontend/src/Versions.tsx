@@ -85,6 +85,7 @@ export function Versions({
   mock,
   base,
   refresh,
+  reference,
 }: {
   projectId: string;
   id: string;
@@ -93,6 +94,7 @@ export function Versions({
   mock: boolean;
   base: string;
   refresh: string;
+  reference: string;
 }) {
   const [items, setItems] = useState<Version[]>([]);
   const [tab, setTab] = useState<Tab>("preview");
@@ -239,6 +241,8 @@ export function Versions({
                 {mobile ? <Monitor size={16} /> : <Smartphone size={16} />}{" "}
                 {mobile ? t("Masaüstü", "Desktop") : t("Mobil", "Mobile")}
               </button>
+              <div className={reference ? "comparison" : ""}>
+              {reference && <figure><figcaption>{t("Seçilen referans","Selected reference")}</figcaption><img src={reference} alt={t("Referans görsel","Reference image")}/></figure>}
               <div className={"preview " + (mobile ? "mobile" : "")}>
                 {mock ? (
                   <Demo t={t} />
@@ -249,6 +253,7 @@ export function Versions({
                     src={root + "/preview"}
                   />
                 )}
+              </div>
               </div>
             </>
           )}
@@ -285,6 +290,11 @@ export function Versions({
                   </p>
                 </details>
               ))}
+              <details><summary>{t("Tasarım planı","Design plan")}</summary>
+                {report.design_spec.pages.map(p=><p key={p.route}><code>{p.route}</code> · {p.purpose}</p>)}
+              </details>
+              <h3>{t("Bulgular","Findings")}</h3>
+              {report.findings.length ? report.findings.map((f,i)=><p key={i}>{f}</p>) : <p>{t("Bulgu kaydedilmedi.","No findings recorded.")}</p>}
               {!mock &&
                 report.artifacts.map((a) => (
                   <p key={a.id}>

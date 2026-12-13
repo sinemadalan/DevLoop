@@ -202,8 +202,8 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           mock={mock}
           base={base}
           refresh={status}
+          reference={reference}
         />
-        {reference && <img className="attachment" src={reference} alt={t("Seçilen referans", "Selected reference")} />}
         <select aria-label={t("Örnek istek", "Sample prompt")} value="" onChange={e=>edit(e.target.value)}>
           <option value="">{t("Örnek istek seç", "Choose a sample prompt")}</option>
           {[t("Görev ekleme, tamamlama ve filtreleme içeren iki sayfalı görev listesi yap.", "Build a two-page task list with creation, completion and filtering."),
