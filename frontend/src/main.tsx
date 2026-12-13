@@ -206,12 +206,6 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           reference={reference}
         />
         {reference && !version && <img className="attachment" src={reference} alt={t("Seçilen referans","Selected reference")}/>}
-        <select aria-label={t("Örnek istek", "Sample prompt")} value="" onChange={e=>edit(e.target.value)}>
-          <option value="">{t("Örnek istek seç", "Choose a sample prompt")}</option>
-          {[t("Görev ekleme, tamamlama ve filtreleme içeren iki sayfalı görev listesi yap.", "Build a two-page task list with creation, completion and filtering."),
-            t("Koyu temalı etkinlik keşfi oluştur. Detay, favoriler ve kategori filtresi ekle.", "Create a dark event explorer with details, favorites and category filters."),
-            t("Arama ve ürün detayları içeren bir katalog oluştur.", "Create a searchable catalog with product details.")].map(text=><option key={text}>{text}</option>)}
-        </select>
         <form
           className="composer"
           onSubmit={(e) => {
@@ -219,6 +213,16 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
             void submit();
           }}
         >
+          <textarea rows={2} aria-label={t("İstek","Prompt")}
+            placeholder={version ? t("Bu sürümde neyi değiştirelim?", "What would you change in this version?") : t("Ne oluşturmak istersin?", "What would you like to build?")}
+            value={prompt} onChange={e=>edit(e.target.value)}
+            onKeyDown={e=>{if((e.ctrlKey || e.metaKey) && e.key==="Enter" && !active && !busy){e.preventDefault();e.currentTarget.form?.requestSubmit()}}}/>
+          <div className="composer-tools">        <select aria-label={t("Örnek istek", "Sample prompt")} value="" onChange={e=>edit(e.target.value)}>
+          <option value="">{t("Örnek istek seç", "Choose a sample prompt")}</option>
+          {[t("Görev ekleme, tamamlama ve filtreleme içeren iki sayfalı görev listesi yap.", "Build a two-page task list with creation, completion and filtering."),
+            t("Koyu temalı etkinlik keşfi oluştur. Detay, favoriler ve kategori filtresi ekle.", "Create a dark event explorer with details, favorites and category filters."),
+            t("Arama ve ürün detayları içeren bir katalog oluştur.", "Create a searchable catalog with product details.")].map(text=><option key={text}>{text}</option>)}
+        </select>
           <label title={t("Görsel ekle", "Attach image")}>
             <Paperclip size={18} />
             <input
@@ -238,19 +242,11 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
               {image.name} ×
             </button>
           )}
-          <input
-            aria-label={t("İstek", "Prompt")}
-            placeholder={t(
-              "Ne oluşturmak istersin?",
-              "What would you like to build?",
-            )}
-            value={prompt}
-            onChange={(e) => edit(e.target.value)}
-          />
-          <button className="accent" disabled={busy || active}>
+          <button className="accent" disabled={busy || active || !prompt.trim()}>
             <Send size={16} />
             {t("Gönder", "Send")}
           </button>
+          </div>
         </form>
         {!!error && (
           <p role="alert">
@@ -295,3 +291,4 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
+

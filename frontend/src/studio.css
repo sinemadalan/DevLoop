@@ -320,3 +320,12 @@ header button .current-lang { color: #efe7ff; background: #49405f; border-radius
 .cards time { position:absolute; top:10px; left:10px; border-radius:5px; padding:4px 8px; color:white; background:#211c17e8; font-size:12px; font-variant-numeric:tabular-nums; }
 .cards h2 { margin-top:0; }
 .cards p { color:#685e53; font-size:13px; }
+.composer { display:block; padding:12px 14px; border:1px solid #484552; }
+.composer:focus-within { border-color:#9a80c5; }
+.composer textarea { display:block; width:100%; min-height:50px; max-height:22vh; resize:vertical; background:transparent; border:0; color:inherit; font:inherit; }
+.composer textarea:focus { outline:0; }
+.composer-tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:6px; }
+.composer-tools select { width:clamp(125px,18vw,180px); max-width:100%; text-overflow:ellipsis; font-size:13px; }
+.composer-tools label { padding:7px; border-radius:6px; }
+.composer-tools label:focus-within { outline:2px solid #bda4eb; }
+.composer-tools .accent { margin-left:auto; background:#c7aaf4; border-color:transparent; color:#21172f; font-weight:600; }
