@@ -20,7 +20,7 @@ Yerel API ve preview için 8000 ve 8001 portlarının boş olduğundan emin ol.
 Temiz bir dizinde repo'yu klonla ve fixture modunda başlat.
 
 ```sh
-git clone --branch integration/day1 --single-branch https://github.com/sinemadalan/DevLoop.git
+git clone --branch main --single-branch https://github.com/sinemadalan/DevLoop.git
 cd DevLoop
 cp .env.example .env
 ./infra/runner/build.sh
@@ -156,4 +156,4 @@ ağsız Docker sandbox'ında çalıştırır. Docker kapalıysa `SKIP` döner.
 - [Pipeline arayüzü](contracts/engine.md)
 - [Backend kabul kontrolü](docs/backend-acceptance.md)
 
-Demo commit: d8251ef179b5099371a49acd0861fef42b7f68e8
+Demo: main üzerindeki `demo-day1` etiketi

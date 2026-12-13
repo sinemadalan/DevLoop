@@ -2,6 +2,8 @@
 
 ## Özet
 
+Demo: main üzerindeki `demo-day1` etiketi
+
 | Senaryo | Mod | Son durum | Run | Sürüm | Kanıt | Sorumlu |
 | --- | --- | --- | --- | --- | --- | --- |
 | A — Metin (A5) | real | `completed`, 8/8 geçti | `550d7b21-8f1d-4768-8fbe-3e8f8e2bfead` | `de2ca789-6eec-40ae-81b5-af6b9d5df4a9` | [A5 raporu](#senaryo-a5--görev-listesi) · [Önizleme](demo/real-pilot/pilot-a5-root-desktop.png) | Kişi 1 |
@@ -15,8 +17,8 @@
 
 | Bulgu | Etki | Sorumlu |
 | --- | --- | --- |
-| B7 alt başlığı, üretilen `src/pages/DiscoverPage.tsx:61` | `İstanbul\'un` ters eğik çizgiyle görünüyor | Kişi 3 |
-| C revizyonu, üretilen `src/data/eventsData.ts` | Tarih rozeti eklenirken kayıt sayısı 8'den 7'ye indi ve etkinlik kimlikleri değişti. Örneğin `istanbul-yayli` → `1` | Kişi 3 |
+| B7 alt başlığı, üretilen `src/pages/DiscoverPage.tsx:61` | `İstanbul\'un` ters eğik çizgiyle görünüyor. `5a3c70a` ile prompt'ta düzeltildi, gerçek modda tekrar koşulmadı | Kişi 3 |
+| C revizyonu, üretilen `src/data/eventsData.ts` | Tarih rozeti eklenirken kayıt sayısı 8'den 7'ye indi ve etkinlik kimlikleri değişti. Örneğin `istanbul-yayli` → `1`. `5a3c70a` ile prompt'ta düzeltildi, gerçek modda tekrar koşulmadı | Kişi 3 |
 | Gemini kotası | Önceki denemelerde HTTP 429 `RESOURCE_EXHAUSTED` görüldü. Canlı koşu kotaya takılırsa kayıtlı gerçek pilotlar ve fixture provası kullanılabilir | Kişi 3 |
 
 ### Teslim provası
