@@ -3,6 +3,8 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Monitor, Smartphone, Heart, Eye, Code2, ListChecks, GitCompareArrows, MapPin } from "lucide-react";
 import { httpClient } from "./api/client";
+import type {Run,RunMode} from "./api/tracking";
+import sampleRun from "../../contracts/fixtures/run_completed.json";
 import type { Translate } from "./main";
 import versions from "../../contracts/fixtures/versions_list.json";
 import files from "../../contracts/fixtures/version_files.json";
@@ -199,6 +201,17 @@ export function Versions({
     };
   }, [root, tab, file, id, mock]);
   const version = items.find((v) => v.id === id);
+  const owner = version?.run_id;
+  const [sourceRun, setSourceRun] = useState<{id:string;mode:RunMode}>();
+  useEffect(()=>{
+    if (!owner || mock) return;
+    const controller=new AbortController();
+    httpClient(base)<Run>("/runs/"+encodeURIComponent(owner),{signal:controller.signal})
+      .then(run=>{if(!controller.signal.aborted && run.id===owner && run.project_id===projectId) setSourceRun(run)})
+      .catch(()=>{if(!controller.signal.aborted) setSourceRun(undefined)});
+    return ()=>controller.abort();
+  },[owner,projectId,base,mock]);
+  const versionMode = mock && owner===sampleRun.id ? sampleRun.mode : sourceRun?.id===owner ? sourceRun?.mode : undefined;
   const sidebar = document.getElementById("version-history");
   const versionState = (value:string) => ({
     passed:t("Geçti","Passed"), failed:t("Başarısız","Failed"), not_run:t("Çalıştırılmadı","Not run"),
@@ -227,7 +240,7 @@ export function Versions({
             </button>
           ))}
         </nav>
-        {version && <span className="version-caption">v{version.number} · {versionState(version.status)}{mock && " · "+t("Örnek veri","Demo data")}</span>}
+        {version && <span className="version-caption">v{version.number} · {versionState(version.status)}{versionMode && " · "+versionMode}{mock && " · "+t("Örnek veri","Demo data")}</span>}
         {sidebar && items.length>0 && createPortal(<section className="history"><h3>{t("Sürümler","Versions")}</h3>{items.map(v=><button key={v.id} aria-pressed={v.id===id} onClick={()=>{select(v.id);pick("")}}>
           <strong>v{v.number}</strong><span>{versionState(v.status)}{mock && " · "+t("Örnek","Demo")}<small>{new Date(v.created_at).toLocaleString(t("tr-TR","en-GB"),{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</small></span>
         </button>)}</section>,sidebar)}
@@ -255,7 +268,9 @@ export function Versions({
               <div className={reference ? "comparison" : ""}>
               {reference && <figure><figcaption>{t("Seçilen referans","Selected reference")}</figcaption><img src={reference} alt={t("Referans görsel","Reference image")}/></figure>}
               <div className={"preview " + (mobile ? "mobile" : "")}>
-                {mock ? (
+                {version.preview_available !== true ? (
+                  <p role="status">{t("Önizleme hazırlanıyor", "Preparing preview")}</p>
+                ) : mock ? (
                   <Demo t={t} />
                 ) : (
                   <iframe

@@ -33,3 +33,35 @@ Frontend `d918737`, backend `d4db3d9`. Chrome gerçek HTTP API, worker, SSE ve a
 - Model ve uygulama testleri çalıştırılmadı. Rapor ve ZIP doğrulama durumu `not_run`. Bu kontrol A, C veya F için tam geçiş anlamına gelmez.
 
 [Chrome ekran görüntüsü](demo/api-mock-v2.png)
+
+## Tünel üzerinden fixture revizyonu
+
+Chrome üzerinde yerel frontend ile proje `ab821ded-f47b-4bd0-a46b-fe87c6aecbb5` test edildi.
+v1 run `52111a70-d04a-41b1-b6ad-39dae16d3065`, v2 run `22cf3447-7b22-47eb-b016-1130e6a34a53`.
+Her iki koşu completed, mod recorded. Panelde olay sırası queued → planning → testing → completed.
+v1 önizlemesinde rozet yoktu. “Kartlara tarih rozeti ekle” isteğinden sonra v2 kartlarında 18, 20 ve 22 Aralık rozetleri göründü.
+Diff yalnızca src/dateBadge.ts dosyasında false → true gösterdi. İndirilen ZIP'in sürüm kimliği
+`12987eb7-e888-4f93-b21b-d229231d2347`, temel sürümü `55b9f067-46e3-4323-8d19-bdc8302c2e6f`.
+Sürüm doğrulama durumu not_run. Bu kayıt fixture entegrasyonuna aittir.
+
+[Chrome'da v2 rozetleri](demo/tunnel-fixture-v2.png)
+
+## Gerçek koşular için sunum kabul şablonu
+
+Her koşu için aşağıdaki bloğu kopyalayın. Hazırlık, prova ve canlı koşu ayrı kayıt olmalıdır. Durumu yalnızca ilgili kanıtı kontrol ettikten sonra güncelleyin.
+
+| Alan | Doldurulacak değer |
+| --- | --- |
+| Senaryo / sorumlu / tarih | A, B, C, D, E veya F · kişi · saat ve saat dilimi |
+| Gösterim | Sunum öncesi gerçek koşu / prova / canlı revizyon |
+| Ortam | Frontend, backend ve AI commit'leri · model_id · run.mode |
+| Girdi | Tam prompt · referans dosyası (B: docs/demo/reference-dark.png) |
+| Kimlikler | project_id · run_id · base_version_id · version_id |
+| İlerleme | Başlangıç / bitiş · geçen süre · düzeltme turu sayısı |
+| Koşu / sürüm / build | Üç durum ayrı ayrı; hata varsa code + message |
+| Gereksinim kanıtı | R kimliği · beklenen · gözlenen · passed / failed / not_run / review_required · ekran/log bağlantısı |
+| Sayımlar | passed: … / failed: … / not_run: … / review_required: … |
+| Revizyon ve ZIP | Önce/sonra davranışı · değişen dosyalar · indirilen ZIP adı ve sürüm kimliği · temiz build sonucu |
+| Kabul kararı | Sonuç · açık bulgular · yeniden kontrol edecek kişi |
+
+Sunumdan önce doldurulacaklar: A ve B'nin hazır gerçek sürümleri, C'nin kullanılacak temel sürümü ve yedek prova kaydı. Sunum sırasında canlı C için yeni bir blok açın.
