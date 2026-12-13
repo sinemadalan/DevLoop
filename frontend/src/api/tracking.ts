@@ -1,7 +1,9 @@
 import { httpClient, type Project } from './client.ts';
 
 type Status = NonNullable<Project['latest_run_status']>;
-interface Run {
+export type RunMode = 'mock' | 'recorded' | 'real';
+export interface Run {
+  mode: RunMode;
   id: string;
   project_id: string;
   status: Status;

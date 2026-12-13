@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { Layers, Folder, FolderOpen, ArrowUp, LoaderCircle, ImagePlus, Plus, Activity } from "lucide-react";
 import { ApiError, createApi, type Project } from "./api/client";
 import { prepareSubmission } from "./api/submission";
-import { runTracker } from "./api/tracking";
+import { runTracker, type RunMode } from "./api/tracking";
 import events from "../../contracts/fixtures/events.json";
 import { Versions } from "./Versions";
 import "./studio.css";
@@ -163,6 +163,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
   );
   const [log, record] = useState<Pick<(typeof events)[number],"seq"|"status"|"round"|"timestamp"|"message">[]>([]);
   const [status, stage] = useState("");
+  const [runMode, setRunMode] = useState<RunMode>();
   const [round, setRound] = useState(0);
   const [error, fail] = useState<unknown>();
   const [busy, wait] = useState(false);
@@ -189,7 +190,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
     runTracker(base, project.id)
       .watch(
         run,
-        (r) => {stage(r.status);setRound(r.round)},
+        (r) => {stage(r.status);setRound(r.round);setRunMode(r.mode)},
         (e) => {
           stage(e.status);
           setRound(e.round);
@@ -219,6 +220,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
       });
       const id = mock ? crypto.randomUUID() : (await retry.current()).run_id;
       stage("queued");
+      setRunMode(mock ? "mock" : undefined);
       setRound(0);
       record([]);
       setRun(id);
@@ -298,6 +300,7 @@ function Workspace({ project, t }: { project: Project; t: Translate }) {
           {t("Çalışma günlüğü", "Activity log")}
         </h3>
         <div className="run-state" role="status">
+          {runMode && <small>{t("Koşu modu","Run mode")} · {runMode}</small>}
           <strong>{status ? statusLabel(status,t) : t("İstek bekleniyor", "Waiting for a request")}</strong>
           {status && <small>{round === 0 ? t("İlk üretim","Initial generation") : t("Düzeltme turu","Correction round")+" "+round}</small>}
         </div>
