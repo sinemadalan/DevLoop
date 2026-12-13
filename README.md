@@ -12,11 +12,16 @@ DevLoop, web uygulaması sürümleri üretmek, sürümleri karşılaştırmak ve
 [Docker Desktop kurulumu](https://docs.docker.com/get-docker/) ·
 [Docker Engine kurulumu](https://docs.docker.com/engine/install/)
 
-## Temiz kurulum ve fixture demo
+## Demo
 
-Repo kökünde:
+### Fixture modu ve temiz kurulum
+
+Yerel API ve preview için 8000 ve 8001 portlarının boş olduğundan emin ol.
+Temiz bir dizinde repo'yu klonla ve fixture modunda başlat.
 
 ```sh
+git clone --branch integration/day1 --single-branch https://github.com/sinemadalan/DevLoop.git
+cd DevLoop
 cp .env.example .env
 ./infra/runner/build.sh
 PIPELINE_MODE=fixture ./scripts/dev.sh
@@ -26,9 +31,12 @@ PIPELINE_MODE=fixture ./scripts/dev.sh
 hazırlar. API, worker ve preview loglarını ayrı öneklerle gösterir.
 `Ctrl+C` üçünü kapatır.
 
-Başka bir terminalde:
+API ve preview başladıktan sonra başka bir terminalde aşağıdaki komutları
+çalıştır. `/health` yanıtında `isolation_available: true` beklenir.
 
 ```sh
+curl -fsS http://localhost:8000/health
+
 project_id=$(curl -fsS http://localhost:8000/projects \
   -H 'Content-Type: application/json' -d '{"name":"Etkinlik keşfi demo"}' \
   | python3 -c 'import json,sys; print(json.load(sys.stdin)["id"])')
@@ -52,6 +60,42 @@ projede `base_version_id` olarak ilk sürümü gönder, yeni bir idempotency
 anahtarı kullan ve prompt'a `rozet` veya `badge` ekle. Yeni sürümün
 değişikliğini `GET /versions/{id}/diff` üzerinden alabilirsin.
 
+Platform arayüzünü API'ye bağlamak için repo kökünden ayrı bir terminal aç.
+
+```sh
+cd frontend
+npm ci
+VITE_USE_MOCK=false VITE_API_BASE_URL=http://localhost:8000 npm run dev
+```
+
+Arayüz [http://localhost:5173](http://localhost:5173) adresinde açılır.
+
+### Gerçek mod ve kayıtlı pilotlar
+
+Repo kökünde `.env.example` üzerinden yerel `.env` oluştur. `.env` içine
+`MODEL_PROVIDER=gemini`, kullanacağın `MODEL_ID` ve `MODEL_API_KEY` değerlerini
+gir. Fixture oturumu açıksa kapat ve backend'i gerçek modda başlat.
+
+```sh
+./infra/runner/build.sh
+PIPELINE_MODE=real ./scripts/dev.sh
+```
+
+Yeni bir gerçek koşu için yukarıdaki proje, run ve SSE komutlarını
+istediğin prompt ile kullan. Bir gerçek run için **5–10 dakika** ayır.
+Gemini HTTP 429 `RESOURCE_EXHAUSTED` dönerse canlı koşuyu durdur ve
+sunumda kayıtlı pilot kanıtlarını veya fixture modunu kullan.
+
+| Pilot | Proje | Run | Sürüm |
+| --- | --- | --- | --- |
+| A5 — Görev listesi | `ba197959-eda0-4307-9fca-2d7de7c869ee` | `550d7b21-8f1d-4768-8fbe-3e8f8e2bfead` | `de2ca789-6eec-40ae-81b5-af6b9d5df4a9` |
+| B7 — Gece Atlası | `7e46fea6-0be7-48d3-9f5f-7c7be522707a` | `a5454b97-9ec7-4b46-8df8-37f6416151de` | `38ab376f-89f7-4282-8db9-ed5c9ff51d53` |
+| C — Tarih rozeti | `465d3a3b-2404-4ff0-9b42-08047b7b4515` | `2ddb07d6-07a6-4b56-a00e-beee82541aad` | `51b0563b-8910-45d8-8014-ba9b59618b01` |
+
+Kayıtlı run ve sürüm adresleri pilot veritabanını kullanan yerel API'de
+açılır. Temiz klonda rapor ve ekran görüntülerine kabul kaydından ulaşılabilir.
+[Pilot sonuçları ve kanıtlar](docs/backend-acceptance.md#özet)
+
 ## Çalışma modları
 
 | Mod | Kullanım |
@@ -60,8 +104,8 @@ değişikliğini `GET /versions/{id}/diff` üzerinden alabilirsin.
 | `fixture` | Gözden geçirilmiş etkinlik projesini Docker'da derler. Run ve rapor `recorded`, dinamik testler ve sürüm `not_run` olarak kaydedilir. Model çağrısı yapılmaz. |
 | `real` | `agents.pipeline.run_pipeline` giriş noktasına Docker runner'ını geçirir. Model ayarlarını `.env` dosyasında gir. |
 
-Bir gerçek run 5–10 dk sürebilir. Kod üretimi tek model çağrısında birkaç
-dakika sürebildiği için `.env.example`'daki `PROVIDER_TIMEOUT_SEC=300` ve
+Kod üretimi tek model çağrısında birkaç dakika sürebildiği için
+`.env.example`'daki `PROVIDER_TIMEOUT_SEC=300` ve
 `RUN_TIMEOUT_SEC=1800` değerlerini düşürme.
 
 API `8000`, preview `8001`, frontend geliştirme sunucusu `5173`
@@ -99,7 +143,6 @@ fixture oturumunda health `real`, run `recorded` döner.
 
 Senaryo F, imaja alınmış npm önbelleğiyle `npm ci --offline` ve build'i
 ağsız Docker sandbox'ında çalıştırır. Docker kapalıysa `SKIP` döner.
-Kişi 3 şablonu bitirince runner imajı yeniden build edilecek.
 
 ## Klasör sahipliği
 
@@ -113,4 +156,4 @@ Kişi 3 şablonu bitirince runner imajı yeniden build edilecek.
 - [Pipeline arayüzü](contracts/engine.md)
 - [Backend kabul kontrolü](docs/backend-acceptance.md)
 
-Demo commit: 3794fdadbe772fd5a94614c8e904a6531bdb2293
+Demo commit: d8251ef179b5099371a49acd0861fef42b7f68e8

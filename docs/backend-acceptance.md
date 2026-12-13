@@ -1,5 +1,34 @@
 # Backend kabul kontrolü
 
+## Özet
+
+| Senaryo | Mod | Son durum | Run | Sürüm | Kanıt | Sorumlu |
+| --- | --- | --- | --- | --- | --- | --- |
+| A — Metin (A5) | real | `completed`, 8/8 geçti | `550d7b21-8f1d-4768-8fbe-3e8f8e2bfead` | `de2ca789-6eec-40ae-81b5-af6b9d5df4a9` | [A5 raporu](#senaryo-a5--görev-listesi) · [Önizleme](demo/real-pilot/pilot-a5-root-desktop.png) | Kişi 1 |
+| B — Referans (B7) | real | `REVIEW_REQUIRED`, 8 geçti, 1 görsel inceleme bekliyor | `a5454b97-9ec7-4b46-8df8-37f6416151de` | `38ab376f-89f7-4282-8db9-ed5c9ff51d53` | [B7 raporu ve görüntüler](#b7--gece-atlası) | Kişi 3 |
+| C — Revizyon | real | `completed`, 8/8 geçti | `2ddb07d6-07a6-4b56-a00e-beee82541aad` | `51b0563b-8910-45d8-8014-ba9b59618b01` | [Base, diff ve önce/sonra](#c--b5-üzerine-tarih-rozeti-1) | Kişi 1 |
+| D — Düzeltme (A3) | real | Gerçek düzeltme döngüsünde geçenler 1 → 2 → 3. Tam geçiş yok, 3. turda `PROVIDER_TIMEOUT` | `54e21e85-e126-4366-9db5-7fd2febd2608` | `0360ad22-c8a6-4733-8ab0-b9f74fc1c14b` (son) | [Üç sürümün raporu](#senaryo-a3) · [Önizleme](demo/real-pilot/pilot-a3-root-desktop.png) | Kişi 3 |
+| E — Kesinti ve sınırlar | test | 9 test geçti | — | — | [Kontrol tablosu](#e--hata-iptal-ve-yeniden-bağlanma) · [Testler](../backend/tests/test_scenario_e.py) | Kişi 2 |
+| F — ZIP teslimi | real (A5 ZIP) | **PASS**, çevrimdışı kurulum ve build geçti | `550d7b21-8f1d-4768-8fbe-3e8f8e2bfead` (A5) | `de2ca789-6eec-40ae-81b5-af6b9d5df4a9` | [F tekrar kaydı](#f-tekrar--a5-zipi-pass) | Kişi 2 |
+
+### Açık bulgular
+
+| Bulgu | Etki | Sorumlu |
+| --- | --- | --- |
+| B7 alt başlığı, üretilen `src/pages/DiscoverPage.tsx:61` | `İstanbul\'un` ters eğik çizgiyle görünüyor | Kişi 3 |
+| C revizyonu, üretilen `src/data/eventsData.ts` | Tarih rozeti eklenirken kayıt sayısı 8'den 7'ye indi ve etkinlik kimlikleri değişti. Örneğin `istanbul-yayli` → `1` | Kişi 3 |
+| Gemini kotası | Önceki denemelerde HTTP 429 `RESOURCE_EXHAUSTED` görüldü. Canlı koşu kotaya takılırsa kayıtlı gerçek pilotlar ve fixture provası kullanılabilir | Kişi 3 |
+
+### Teslim provası
+
+`integration/day1` dalı `d8251ef179b5099371a49acd0861fef42b7f68e8`
+üzerinde `/tmp` altına klonlandı. README'deki kurulum ve API komutlarıyla
+fixture run `ce274aaf-cab8-434a-9a54-18f9ceeca978`, sürüm
+`150139de-be81-4800-9ddb-cfa2c3917fa5` üretildi. SSE akışı
+`queued → planning → testing → completed`, rapor `recorded` ve build
+`passed`. API önizlemeye 307 döndü. Chromium, 8001 portundaki
+önizlemeyi HTTP 200 ile açtı ve üç etkinlik kartı gösterdi.
+
 Senaryo E gerçek Uvicorn bağlantısı ve ayrı worker süreci kullanır. Worker
 FakePipeline'ı child process'te çalıştırır.
 
