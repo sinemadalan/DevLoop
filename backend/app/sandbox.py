@@ -1,9 +1,10 @@
+from dataclasses import dataclass
 from pathlib import Path
 import re
 from shutil import which
 from subprocess import DEVNULL, PIPE, Popen, TimeoutExpired, run as subprocess_run
 from threading import Thread
-from time import monotonic
+from time import monotonic, sleep
 from uuid import uuid4
 
 from .engine.contract import SandboxResult
@@ -18,11 +19,32 @@ TMP_SIZE = "256m"
 RUNNER_USER = "10001:10001"
 
 
-def _docker(*args: str):
+DAEMON_WAKE_TIMEOUT_SEC = 20
+IMAGE_INSPECT_ATTEMPTS = 3
+IMAGE_INSPECT_INTERVAL_SEC = 2.0
+
+DOCKER_CLI_MISSING = "docker_cli_missing"
+DAEMON_UNREACHABLE = "daemon_unreachable"
+IMAGE_MISSING = "image_missing"
+REASON_DETAILS = {
+    DOCKER_CLI_MISSING: "Docker CLI not found in PATH.",
+    DAEMON_UNREACHABLE: "Docker daemon did not respond to `docker info`.",
+    IMAGE_MISSING: f"Docker runner image {RUNNER_IMAGE} was not found.",
+}
+
+
+@dataclass(frozen=True)
+class _Availability:
+    digest: str | None
+    reason: str | None
+    expires_at: float
+
+
+def _docker(*args: str, timeout: float = 5):
     try:
         return subprocess_run(
             ["docker", *args], stdin=DEVNULL, capture_output=True, text=True,
-            timeout=5, check=False,
+            timeout=timeout, check=False,
         )
     except (OSError, TimeoutExpired):
         return None
@@ -37,32 +59,64 @@ def _read_output(pipe, output: bytearray) -> None:
 
 
 class DockerSandbox:
-    def __init__(self, run_id: str | None = None, *, availability_ttl: int = 0):
+    def __init__(
+        self, run_id: str | None = None, *, availability_ttl: int = 0, unavailable_ttl: int = 0
+    ):
         self.run_id = run_id if run_id is not None else str(uuid4())
         self.availability_ttl = availability_ttl
-        self._checked_until = 0.0
-        self._digest: str | None = None
+        self.unavailable_ttl = unavailable_ttl
+        self._availability: _Availability | None = None
 
-    def available(self) -> bool:
-        now = monotonic()
-        if now >= self._checked_until:
-            result = _docker("image", "inspect", "--format", "{{.Id}}", RUNNER_IMAGE) if which("docker") else None
-            self._digest = (result.stdout.strip() or None) if result is not None and result.returncode == 0 else None
-            self._checked_until = monotonic() + self.availability_ttl
-        return self._digest is not None
+    def _probe(self) -> tuple[str | None, str | None]:
+        """Return (image digest, None) or (None, reason code)."""
+        if not which("docker"):
+            return None, DOCKER_CLI_MISSING
+
+        # Docker Desktop's Resource Saver stops the VM when idle; while it is
+        # asleep `image inspect` can answer 404 for an image that exists.
+        # `docker info` blocks until the engine is up, so wake it first.
+        info = _docker("info", "--format", "{{.ServerVersion}}", timeout=DAEMON_WAKE_TIMEOUT_SEC)
+        if info is None or info.returncode != 0:
+            return None, DAEMON_UNREACHABLE
+
+        for attempt in range(IMAGE_INSPECT_ATTEMPTS):
+            if attempt:
+                sleep(IMAGE_INSPECT_INTERVAL_SEC)
+            result = _docker("image", "inspect", "--format", "{{.Id}}", RUNNER_IMAGE)
+            if result is not None and result.returncode == 0 and (digest := result.stdout.strip()):
+                return digest, None
+        return None, IMAGE_MISSING
+
+    def available(self, *, fresh: bool = False) -> bool:
+        observed = self._availability
+        if fresh or observed is None or monotonic() >= observed.expires_at:
+            digest, reason = self._probe()
+            ttl = self.availability_ttl if digest is not None else self.unavailable_ttl
+            observed = _Availability(digest, reason, monotonic() + ttl)
+            self._availability = observed
+        return observed.digest is not None
 
     def isolation_info(self) -> dict:
-        available = self.available()
+        """Describe the last probe, including the reason for a negative result."""
+        if self._availability is None:
+            self.available()
+        observed = self._availability
+        assert observed is not None
         return {
-            "available": available, "image": RUNNER_IMAGE, "image_digest": self._digest,
+            "available": observed.digest is not None, "image": RUNNER_IMAGE,
+            "image_digest": observed.digest, "reason": observed.reason,
+            "reason_detail": REASON_DETAILS.get(observed.reason) if observed.reason else None,
             "cpus": float(CPU_LIMIT), "memory": MEMORY_LIMIT, "pids_limit": int(PIDS_LIMIT),
             "tmpfs": TMP_SIZE, "network": "none", "user": RUNNER_USER, "read_only": True,
         }
 
+    def _containers(self):
+        return _docker("ps", "-q", "--filter", f"name=^/devloop-{re.escape(self.run_id)}-")
+
     def kill_run(self) -> None:
         if not which("docker"):
             return
-        result = _docker("ps", "-q", "--filter", f"name=^/devloop-{re.escape(self.run_id)}-")
+        result = self._containers()
         if result is not None and result.returncode == 0:
             containers = result.stdout.split()
             if containers:

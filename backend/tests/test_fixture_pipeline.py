@@ -1,10 +1,12 @@
 import asyncio
+from pathlib import Path
 
 import pytest
 
+from app.engine.contract import SandboxResult
 from app.engine.sandbox import UnavailableSandbox
 from app.sandbox import DockerSandbox
-from app.worker import run_once
+from app.worker import claim_next, run_child, run_once
 
 
 pytestmark = pytest.mark.anyio
@@ -26,6 +28,7 @@ async def test_fixture_without_sandbox_keeps_source_and_report(client, project, 
     run = (await client.get(f"/runs/{run_id}")).json()
     assert run["mode"] == "recorded" and run["model_id"] is None
     assert run["status"] == "failed" and run["error"]["code"] == "ISOLATION_UNAVAILABLE"
+    assert "No sandbox runner configured." in run["error"]["message"]
     assert run["last_successful_version_id"] is None
     version = run["latest_version_id"]
     assert (await client.get(f"/versions/{version}/files")).status_code == 200
@@ -33,6 +36,54 @@ async def test_fixture_without_sandbox_keeps_source_and_report(client, project, 
     assert report["build"]["status"] == "not_run"
     assert report["findings"] == ["FIXTURE MODE — model kullanılmadı"]
     assert all(check["status"] == "not_run" for check in report["checks"])
+
+
+async def test_worker_refreshes_negative_sandbox_cache_before_build(client, project, settings, session_factory, monkeypatch):
+    settings.pipeline_mode = "fixture"
+    run_id = await submit(client, project["id"], "recover-ready", "Etkinlik keşfi")
+    sandbox = DockerSandbox(run_id, availability_ttl=30, unavailable_ttl=5)
+    probes = iter([(None, "daemon_unreachable"), ("sha256:ready", None)])
+    monkeypatch.setattr(sandbox, "_probe", lambda: next(probes))
+
+    def build(directory, cmd, timeout_sec, env=None):
+        dist = Path(directory) / "dist"
+        dist.mkdir()
+        (dist / "index.html").write_text("<main>Test preview</main>")
+        return SandboxResult(0, "vite build", "", False)
+
+    monkeypatch.setattr(sandbox, "run", build)
+    assert not sandbox.available()
+    assert claim_next(session_factory) == run_id
+    run_child(settings, run_id, sandbox)
+    run = (await client.get(f"/runs/{run_id}")).json()
+    assert run["status"] == "completed" and run["error"] is None
+
+
+async def test_fixture_run_reports_missing_docker_cli(client, project, settings, session_factory, tmp_path, monkeypatch):
+    settings.pipeline_mode = "fixture"
+    monkeypatch.setenv("PATH", str(tmp_path))
+    run_id = await submit(client, project["id"], "no-docker-cli", "Etkinlik keşfi")
+    await asyncio.to_thread(run_once, session_factory, settings)
+    run = (await client.get(f"/runs/{run_id}")).json()
+    assert run["status"] == "failed"
+    assert run["error"] == {
+        "code": "ISOLATION_UNAVAILABLE",
+        "message": "Sandbox isolation is unavailable. [docker_cli_missing] Docker CLI not found in PATH.",
+    }
+
+
+async def test_fixture_run_reports_unreachable_daemon(client, project, settings, session_factory, monkeypatch):
+    settings.pipeline_mode = "fixture"
+    run_id = await submit(client, project["id"], "daemon-down", "Etkinlik keşfi")
+    sandbox = DockerSandbox(run_id)
+    monkeypatch.setattr(sandbox, "_probe", lambda: (None, "daemon_unreachable"))
+    assert claim_next(session_factory) == run_id
+    run_child(settings, run_id, sandbox)
+    run = (await client.get(f"/runs/{run_id}")).json()
+    assert run["error"] == {
+        "code": "ISOLATION_UNAVAILABLE",
+        "message": "Sandbox isolation is unavailable. [daemon_unreachable] Docker daemon did not respond to `docker info`.",
+    }
 
 
 async def test_fixture_badge_build_and_diff(client, project, settings, session_factory):

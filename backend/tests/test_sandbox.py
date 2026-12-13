@@ -1,5 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
-from subprocess import CompletedProcess, run
+from subprocess import CompletedProcess, TimeoutExpired, run
 from time import monotonic, sleep
 
 import pytest
@@ -18,23 +18,133 @@ def docker(tmp_path):
     runner.kill_run()
 
 
-def test_health_sandbox_check_is_cached(monkeypatch):
+IMAGE = ("image", "inspect", "--format", "{{.Id}}", sandbox.RUNNER_IMAGE)
+INFO = ("info", "--format", "{{.ServerVersion}}")
+
+
+@pytest.fixture
+def no_sleep(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(sandbox, "sleep", sleeps.append)
+    return sleeps
+
+
+def test_health_sandbox_check_is_cached(monkeypatch, no_sleep):
     calls = []
-    times = iter([1, 1, 12, 31, 31])
-    monkeypatch.setattr(sandbox, "monotonic", lambda: next(times))
+    now = 1
+    monkeypatch.setattr(sandbox, "monotonic", lambda: now)
     monkeypatch.setattr(sandbox, "which", lambda _: "/bin/docker")
 
-    def docker(*args):
+    def docker(*args, **_):
         calls.append(args)
         return CompletedProcess(args, 0, "sha256:example\n", "")
 
     monkeypatch.setattr(sandbox, "_docker", docker)
-    runner = DockerSandbox(availability_ttl=30)
+    runner = DockerSandbox(availability_ttl=30, unavailable_ttl=5)
     assert runner.available()
     assert runner.isolation_info()["image_digest"] == "sha256:example"
-    assert len(calls) == 1
+    now = 30
     assert runner.available()
-    assert len(calls) == 2
+    assert calls == [INFO, IMAGE]
+    now = 31
+    assert runner.available()
+    assert calls == [INFO, IMAGE, INFO, IMAGE]
+
+
+def test_unavailable_health_probe_expires_after_five_seconds(monkeypatch, no_sleep):
+    now = 1
+    docker_cli = None
+    monkeypatch.setattr(sandbox, "monotonic", lambda: now)
+    monkeypatch.setattr(sandbox, "which", lambda _: docker_cli)
+    monkeypatch.setattr(sandbox, "_docker", lambda *args, **_: CompletedProcess(args, 0, "sha256:ready\n", ""))
+    runner = DockerSandbox(availability_ttl=30, unavailable_ttl=5)
+    assert not runner.available()
+    assert runner.isolation_info()["reason"] == "docker_cli_missing"
+    docker_cli = "/bin/docker"
+    now = 5.99
+    assert not runner.available()
+    now = 6
+    assert runner.available()
+    info = runner.isolation_info()
+    assert info["reason"] is None and info["reason_detail"] is None
+
+
+def test_fresh_probe_bypasses_negative_cache(monkeypatch, no_sleep):
+    docker_cli = None
+    monkeypatch.setattr(sandbox, "which", lambda _: docker_cli)
+    monkeypatch.setattr(sandbox, "_docker", lambda *args, **_: CompletedProcess(args, 0, "sha256:ready\n", ""))
+    runner = DockerSandbox(availability_ttl=60, unavailable_ttl=60)
+    assert not runner.available()
+    docker_cli = "/bin/docker"
+    assert not runner.available()
+    assert runner.available(fresh=True)
+
+
+def test_sleeping_docker_desktop_is_woken_before_image_is_declared_missing(monkeypatch, no_sleep):
+    """Resource Saver: the first inspect 404s while the VM boots, the second finds the image."""
+    calls = []
+    monkeypatch.setattr(sandbox, "which", lambda _: "/bin/docker")
+    responses = iter([
+        CompletedProcess(["docker", *INFO], 0, "29.1.0\n", ""),
+        CompletedProcess(["docker", *IMAGE], 1, "", "Error response from daemon: No such image"),
+        CompletedProcess(["docker", *IMAGE], 0, "sha256:awake\n", ""),
+    ])
+
+    def fake_run(cmd, **kwargs):
+        calls.append((tuple(cmd[1:]), kwargs["timeout"]))
+        return next(responses)
+
+    monkeypatch.setattr(sandbox, "subprocess_run", fake_run)
+    runner = DockerSandbox("readiness")
+    assert runner.available()
+    assert runner.isolation_info()["image_digest"] == "sha256:awake"
+    assert calls == [(INFO, 20), (IMAGE, 5), (IMAGE, 5)]
+    assert no_sleep == [2.0]
+
+
+def test_daemon_timeout_reports_daemon_unreachable(monkeypatch, no_sleep):
+    calls = []
+    monkeypatch.setattr(sandbox, "which", lambda _: "/bin/docker")
+
+    def fake_run(cmd, **kwargs):
+        calls.append(tuple(cmd[1:]))
+        raise TimeoutExpired(cmd, kwargs["timeout"])
+
+    monkeypatch.setattr(sandbox, "subprocess_run", fake_run)
+    runner = DockerSandbox()
+    assert not runner.available()
+    info = runner.isolation_info()
+    assert info["reason"] == "daemon_unreachable"
+    assert info["reason_detail"] == "Docker daemon did not respond to `docker info`."
+    assert calls == [INFO]
+
+
+def test_image_missing_after_three_attempts(monkeypatch, no_sleep):
+    calls = []
+    monkeypatch.setattr(sandbox, "which", lambda _: "/bin/docker")
+
+    def docker(*args, **_):
+        calls.append(args)
+        if args[0] == "info":
+            return CompletedProcess(args, 0, "29.1.0\n", "")
+        return CompletedProcess(args, 1, "", "Error response from daemon: No such image")
+
+    monkeypatch.setattr(sandbox, "_docker", docker)
+    runner = DockerSandbox()
+    assert not runner.available()
+    info = runner.isolation_info()
+    assert info["reason"] == "image_missing"
+    assert info["reason_detail"] == "Docker runner image devloop-runner:dev was not found."
+    assert calls == [INFO, IMAGE, IMAGE, IMAGE]
+    assert no_sleep == [2.0, 2.0]
+
+
+def test_missing_cli_reason_detail(monkeypatch):
+    monkeypatch.setattr(sandbox, "which", lambda _: None)
+    info = DockerSandbox().isolation_info()
+    assert info["available"] is False
+    assert (info["reason"], info["reason_detail"]) == ("docker_cli_missing", "Docker CLI not found in PATH.")
+
 
 
 def test_docker_runs_without_root_and_does_not_pass_host_env(docker, tmp_path, monkeypatch):

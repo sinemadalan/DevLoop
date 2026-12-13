@@ -63,7 +63,7 @@ async def server_error(_request: Request, _exc: Exception) -> JSONResponse:
 
 def create_app(settings: Settings | None = None, *, runner: Sandbox | None = None) -> FastAPI:
     config = settings if settings is not None else Settings()
-    sandbox = runner if runner is not None else DockerSandbox(availability_ttl=30)
+    sandbox = runner if runner is not None else DockerSandbox(availability_ttl=30, unavailable_ttl=5)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
