@@ -1,14 +1,16 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Sequence
 from typing import TYPE_CHECKING
 
 from .errors import SchemaError
-from .prompts import DEVELOPER_INSTRUCTIONS
-from .schemas import JsonObject, validate_design_spec
+from .prompts import CODE_GENERATION_INSTRUCTIONS, DEVELOPER_INSTRUCTIONS
+from .schemas import CodeOutput, JsonObject, validate_code_output, validate_design_spec
+from .source import FIXED_PATHS, TEMPLATE_ROOT, apply_code_output, previous_source
 
 if TYPE_CHECKING:
-    from app.engine.contract import RunContext
+    from app.engine.contract import Ports, RunContext, VersionRef
 
     from .provider import GeminiProvider
 
@@ -31,4 +33,51 @@ def plan_design(ctx: RunContext, provider: GeminiProvider) -> JsonObject:
         prompt=json.dumps(planning_input, ensure_ascii=False),
         image_path=ctx.image_path,
         validate=validate,
+    )
+
+
+def generate_version(
+    ctx: RunContext,
+    plan: JsonObject,
+    provider: GeminiProvider,
+    ports: Ports,
+    *,
+    round_number: int = 0,
+    correction_version_id: str | None = None,
+    findings: Sequence[str] = (),
+) -> VersionRef:
+    """Generate and save a complete source snapshot for the requested round."""
+    if round_number not in range(4) or (round_number > 0) != (correction_version_id is not None):
+        raise ValueError("Correction rounds 1–3 must specify the version being corrected.")
+    base = ctx.base_version if correction_version_id is None else ports.get_version(correction_version_id)
+    base_files = previous_source(base.files) if base is not None else {}
+    fixed_files = {path: (TEMPLATE_ROOT / path).read_bytes().decode("utf-8") for path in FIXED_PATHS}
+    requirement_ids = {item["id"] for item in validate_design_spec(plan)["requirements"]}
+    if base is not None and base.plan is not None:
+        requirement_ids.update(item["id"] for item in base.plan.get("requirements", []))
+
+    prompt: JsonObject = {"request": ctx.prompt, "design_spec": plan}
+    if base is not None:
+        prompt["previous_files"] = base_files
+    if correction_version_id is not None:
+        prompt["findings"] = list(findings)
+
+    def validate(value: JsonObject) -> tuple[CodeOutput, dict[str, str]]:
+        output = validate_code_output(value)
+        if set(output.affected_requirements) - requirement_ids:
+            raise SchemaError("CodeOutput references an unknown requirement ID.")
+        return output, apply_code_output(output, base_files, fixed_files)
+
+    output, files = provider.generate_json(
+        instructions=CODE_GENERATION_INSTRUCTIONS,
+        prompt=json.dumps(prompt, ensure_ascii=False),
+        validate=validate,
+    )
+    return ports.save_version(
+        files=files,
+        plan=plan,
+        summary=output.summary,
+        base_version_id=base.id if base is not None else None,
+        round=round_number,
+        meta={"affected_requirements": output.affected_requirements, "deleted_paths": output.deleted_paths},
     )

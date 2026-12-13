@@ -1,4 +1,5 @@
 import json
+from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
@@ -6,6 +7,15 @@ from .errors import SchemaError
 
 
 JsonObject = dict[str, Any]
+
+
+@dataclass(frozen=True)
+class CodeOutput:
+    files: dict[str, str]
+    entry: str
+    summary: str
+    affected_requirements: list[str]
+    deleted_paths: list[str]
 
 
 def _reject_constant(_constant: str) -> None:
@@ -68,6 +78,32 @@ def validate_design_spec(value: JsonObject) -> JsonObject:
             raise SchemaError("DesignSpec requirement IDs must be non-empty and unique.")
         requirement_ids.add(requirement_id)
     return value
+
+
+def validate_code_output(value: JsonObject) -> CodeOutput:
+    _require_fields(value, {
+        "files": list,
+        "entry": str,
+        "summary": str,
+        "affected_requirements": list,
+        "deleted_paths": list,
+    }, "CodeOutput")
+    _require_strings(value["affected_requirements"], "CodeOutput.affected_requirements")
+    _require_strings(value["deleted_paths"], "CodeOutput.deleted_paths")
+
+    files = {}
+    for file in value["files"]:
+        _require_fields(file, {"path": str, "content": str}, "CodeOutput.files[]")
+        path = file["path"]
+        if path in files:
+            raise SchemaError("CodeOutput contains a duplicate source path.")
+        files[path] = file["content"]
+    if not value["summary"].strip():
+        raise SchemaError("CodeOutput.summary must describe the changes.")
+    for field in ("affected_requirements", "deleted_paths"):
+        if len(set(value[field])) != len(value[field]):
+            raise SchemaError(f"CodeOutput.{field} must have unique entries.")
+    return CodeOutput(files, value["entry"], value["summary"].strip(), value["affected_requirements"], value["deleted_paths"])
 
 
 def validate_test_plan(value: JsonObject) -> JsonObject:

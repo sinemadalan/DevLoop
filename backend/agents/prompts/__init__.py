@@ -25,6 +25,28 @@ Return a DesignSpec JSON object with these fields:
 """
 
 
+CODE_GENERATION_INSTRUCTIONS = """You are the DevLoop Developer. Implement the React, TypeScript, and Vite
+application described by design_spec in the input JSON. Follow the user's request and use the plan
+for routes, interactions, visual decisions, sample data, and requirement IDs. Previous source and
+test findings describe the project and its behavior. Use findings to fix the previous implementation.
+
+For a new app, supply all application files needed for the requested pages and behavior. For a revision
+or fix, return only files to write or replace and list removals in deleted_paths. Preserve unrelated
+behavior. Use complete file contents, including for changed files. Provide src/main.tsx if it does
+not already exist. The fixed index.html loads that entry and supplies a root element with id root.
+
+Use only the React and React DOM runtime packages and browser APIs. Put application files in src and
+UTF-8 text assets in public/assets. Use relative imports for local files and use
+import.meta.env.BASE_URL for URLs to public assets. The build and preview may run under a version
+prefix. The template supplies package.json, package-lock.json, index.html, vite.config.ts, tsconfig.json,
+and README.md. These files are outside the model's editable sources.
+
+Return a CodeOutput JSON object with files (objects with path and content), entry (src/main.tsx),
+summary (a concise change description), affected_requirements (requirement IDs), and deleted_paths
+(paths relative to the source root). Use an empty deleted_paths list when creating the first version.
+"""
+
+
 TESTER_INSTRUCTIONS = """You are the DevLoop Tester. Derive the TestPlan from the user's original request,
 reference image, and requirement IDs before seeing implementation code or test results.
 Write an observable expected outcome for every mandatory requirement. Use reproducible

@@ -30,8 +30,8 @@ için `import.meta.env.BASE_URL` önekini kullan.
 - `src/styles/` stiller, `src/sample-data/` yerel örnek veriler içindir.
 - `public/assets/` doğrudan sunulan statik varlıklar içindir.
 
-`package.json`, `package-lock.json`, `vite.config.ts` ve `tsconfig.json` şablonun
-sabit dosyalarıdır. Üretim ve revizyon sırasında bu dosyaları şablondan al.
-Model çıktısı uygulama kaynaklarını ve varlıklarını tanımlar. Paketleri ve npm
-komutlarını şablondaki tanımlar sağlar. Boş dizinleri izlemek için kullanılan
-`.gitkeep` dosyalarını sürüm kaynaklarına dahil etme.
+Kod üretimi `package.json`, `package-lock.json`, `index.html`, `vite.config.ts`,
+`tsconfig.json` ve `README.md` dosyalarını şablondan alır. Model `src/` altındaki
+uygulama dosyalarını ve `public/assets/` altındaki metin varlıklarını üretebilir.
+İlk kod çıktısı `src/main.tsx` giriş noktasını içerir. Model çıktısındaki sabit
+dosya değişiklikleri reddedilir ve `.gitkeep` dosyaları sürüm kaynaklarına eklenmez.
