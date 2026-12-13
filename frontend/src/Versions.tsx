@@ -1,0 +1,313 @@
+import { useEffect, useState } from "react";
+import { Monitor, Smartphone, Heart } from "lucide-react";
+import { httpClient } from "./api/client";
+import type { Translate } from "./main";
+import versions from "../../contracts/fixtures/versions_list.json";
+import files from "../../contracts/fixtures/version_files.json";
+import source from "../../contracts/fixtures/version_file_content.json";
+import passed from "../../contracts/fixtures/report_passed.json";
+import failed from "../../contracts/fixtures/report_failed.json";
+import diff from "../../contracts/fixtures/diff.json";
+
+type Version = (typeof versions.items)[number];
+type Tab = "preview" | "code" | "report" | "diff";
+function Demo({ t }: { t: Translate }) {
+  const [category, setCategory] = useState(-1);
+  const [saved, save] = useState<number[]>([]);
+  const cards = [
+    {
+      title: t("Galata Caz Dörtlüsü", "Galata Jazz Quartet"),
+      venue: "Nardis",
+      date: "14.12 · 21:30",
+      image: "jazz",
+    },
+    {
+      title: t("Işık ve Madde", "Light and Matter"),
+      venue: "Karaköy Modern",
+      date: "15.12 · 11:00",
+      image: "gallery",
+    },
+  ];
+  return (
+    <article className="guide">
+      <small>{t("ŞEHİR REHBERİ", "CITY GUIDE")} · İSTANBUL</small>
+      <h1>{t("İstanbul’da bu hafta", "This week in Istanbul")}</h1>
+      <nav>
+        {[t("Tümü", "All"), t("Müzik", "Music"), t("Sergi", "Exhibitions")].map(
+          (s, i) => (
+            <button
+              key={i}
+              aria-pressed={category === i - 1}
+              onClick={() => setCategory(i - 1)}
+            >
+              {s}
+            </button>
+          ),
+        )}
+      </nav>
+      <div className="cards">
+        {cards.map(
+          (c, i) =>
+            (category === -1 || category === i) && (
+              <section key={i}>
+                <img src={"/demo/" + c.image + ".jpg"} alt={c.title} />
+                <div>
+                  <small>{c.date}</small>
+                  <h2>{c.title}</h2>
+                  <p>{c.venue}</p>
+                  <button
+                    aria-label={t("Favori", "Favorite")}
+                    aria-pressed={saved.includes(i)}
+                    onClick={() =>
+                      save(
+                        saved.includes(i)
+                          ? saved.filter((n) => n !== i)
+                          : [...saved, i],
+                      )
+                    }
+                  >
+                    <Heart size={15} />
+                  </button>
+                </div>
+              </section>
+            ),
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function Versions({
+  projectId,
+  id,
+  select,
+  t,
+  mock,
+  base,
+  refresh,
+}: {
+  projectId: string;
+  id: string;
+  select: (id: string) => void;
+  t: Translate;
+  mock: boolean;
+  base: string;
+  refresh: string;
+}) {
+  const [items, setItems] = useState<Version[]>([]);
+  const [tab, setTab] = useState<Tab>("preview");
+  const [mobile, size] = useState(false);
+  const [file, pick] = useState("");
+  const [paths, setPaths] = useState<string[]>([]);
+  const [content, show] = useState("");
+  const [report, setReport] = useState<typeof passed>();
+  const [changes, setDiff] = useState<typeof diff>();
+  const [error, fail] = useState(false);
+  const [listError, listFail] = useState(false);
+  const root = base.replace(/\/$/, "") + "/versions/" + encodeURIComponent(id);
+  useEffect(() => {
+    let current = true;
+    const result = mock
+      ? Promise.resolve({
+          items: versions.items.filter((v) => v.project_id === projectId),
+        })
+      : httpClient(base)<{ items: Version[] }>(
+          "/projects/" + encodeURIComponent(projectId) + "/versions",
+        );
+    result
+      .then(({ items }) => {
+        if (current) {
+          listFail(false);
+          setItems(items);
+          select(items.some((v) => v.id === id) ? id : (items[0]?.id ?? ""));
+        }
+      })
+      .catch(() => {
+        if (current) listFail(true);
+      });
+    return () => {
+      current = false;
+    };
+  }, [projectId, refresh, base, mock]);
+  useEffect(() => {
+    let current = true;
+    const get = httpClient(root);
+    const first = id === versions.items[0].id;
+    fail(false);
+    show("");
+    setReport(undefined);
+    setDiff(undefined);
+    setPaths([]);
+    async function load() {
+      if (!id) return;
+      if (tab === "code") {
+        const data = mock ? files : await get<typeof files>("/files");
+        if (!current) return;
+        setPaths(data.files.map((f) => f.path));
+        if (file) {
+          const body = mock
+            ? first && file === source.path
+              ? source.content
+              : null
+            : (
+                await get<typeof source>(
+                  "/files?path=" + encodeURIComponent(file),
+                )
+              ).content;
+          if (current) {
+            show(body ?? "");
+            fail(body === null);
+          }
+        }
+      }
+      if (tab === "report") {
+        const data = mock
+          ? first
+            ? passed
+            : failed
+          : await get<typeof passed>("/report");
+        if (current) setReport(data as typeof passed);
+      }
+      if (tab === "diff") {
+        const data = mock
+          ? first
+            ? diff
+            : undefined
+          : await get<typeof diff>("/diff");
+        if (current) setDiff(data);
+      }
+    }
+    load().catch(() => {
+      if (current) fail(true);
+    });
+    return () => {
+      current = false;
+    };
+  }, [root, tab, file, id, mock]);
+  const version = items.find((v) => v.id === id);
+  return (
+    <div className="canvas">
+      <div className="toolbar">
+        <nav>
+          {(["preview", "code", "report", "diff"] as const).map((key, i) => (
+            <button
+              className={tab === key ? "active" : ""}
+              key={key}
+              onClick={() => setTab(key)}
+            >
+              {
+                [
+                  t("Önizleme", "Preview"),
+                  t("Kod", "Code"),
+                  t("Test raporu", "Test report"),
+                  t("Farklar", "Diff"),
+                ][i]
+              }
+            </button>
+          ))}
+        </nav>
+        {version && (
+          <select
+            aria-label={t("Sürüm", "Version")}
+            value={id}
+            onChange={(e) => {
+              select(e.target.value);
+              pick("");
+            }}
+          >
+            {items.map((v) => (
+              <option value={v.id} key={v.id}>
+                v{v.number} · {v.status}
+              </option>
+            ))}
+          </select>
+        )}
+        {version && !mock && (
+          <a href={root + "/export"}>{t("ZIP indir", "Download ZIP")}</a>
+        )}
+      </div>
+      {listError || error ? (
+        <p role="alert">{t("Veri alınamadı.", "Data unavailable.")}</p>
+      ) : null}
+      {!version ? (
+        <p>{t("Henüz sürüm yok.", "No versions yet.")}</p>
+      ) : (
+        <>
+          {tab === "preview" && (
+            <>
+              <button onClick={() => size(!mobile)}>
+                {mobile ? <Monitor size={16} /> : <Smartphone size={16} />}{" "}
+                {mobile ? t("Masaüstü", "Desktop") : t("Mobil", "Mobile")}
+              </button>
+              <div className={"preview " + (mobile ? "mobile" : "")}>
+                {mock ? (
+                  <Demo t={t} />
+                ) : (
+                  <iframe
+                    sandbox="allow-scripts allow-forms"
+                    title={t("Uygulama önizlemesi", "Application preview")}
+                    src={root + "/preview"}
+                  />
+                )}
+              </div>
+            </>
+          )}
+          {tab === "code" && (
+            <>
+              <nav>
+                {paths.map((p) => (
+                  <button key={p} onClick={() => pick(p)}>
+                    {p}
+                  </button>
+                ))}
+              </nav>
+              <pre>{content}</pre>
+            </>
+          )}
+          {tab === "report" && report && (
+            <>
+              <h2>
+                {t("Test raporu", "Test report")} · v{version.number}
+              </h2>
+              <p>
+                {t("Tur", "Round")} {report.round} · {report.duration_ms} ms
+              </p>
+              {report.checks.map((c) => (
+                <details key={c.id}>
+                  <summary>
+                    {c.requirement_id} · {c.status}
+                  </summary>
+                  <p>
+                    {t("Beklenen", "Expected")} · {c.expected}
+                  </p>
+                  <p>
+                    {t("Gözlenen", "Observed")} · {c.observed}
+                  </p>
+                </details>
+              ))}
+              {!mock &&
+                report.artifacts.map((a) => (
+                  <p key={a.id}>
+                    <a href={root + "/artifacts/" + encodeURIComponent(a.id)}>
+                      {a.path}
+                    </a>
+                  </p>
+                ))}
+            </>
+          )}
+          {tab === "diff" &&
+            (changes ? (
+              changes.changes.map((c) => (
+                <section key={c.path}>
+                  <h3>{c.path}</h3>
+                  <pre>{c.unified_diff}</pre>
+                </section>
+              ))
+            ) : (
+              <p>{t("Gösterilecek fark yok.", "No changes to show.")}</p>
+            ))}
+        </>
+      )}
+    </div>
+  );
+}
