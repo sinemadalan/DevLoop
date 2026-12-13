@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from .errors import SchemaError
 from .prompts import CODE_GENERATION_INSTRUCTIONS, DEVELOPER_INSTRUCTIONS
 from .schemas import CodeOutput, JsonObject, validate_code_output, validate_design_spec
-from .source import FIXED_PATHS, TEMPLATE_ROOT, apply_code_output, previous_source
+from .source import apply_code_output, previous_source, template_files
 
 if TYPE_CHECKING:
     from app.engine.contract import Ports, RunContext, VersionRef
@@ -51,7 +51,7 @@ def generate_version(
         raise ValueError("Correction rounds 1–3 must specify the version being corrected.")
     base = ctx.base_version if correction_version_id is None else ports.get_version(correction_version_id)
     base_files = previous_source(base.files) if base is not None else {}
-    fixed_files = {path: (TEMPLATE_ROOT / path).read_bytes().decode("utf-8") for path in FIXED_PATHS}
+    fixed_files = template_files()
     requirement_ids = {item["id"] for item in validate_design_spec(plan)["requirements"]}
     if base is not None and base.plan is not None:
         requirement_ids.update(item["id"] for item in base.plan.get("requirements", []))

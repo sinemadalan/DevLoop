@@ -50,6 +50,10 @@ def previous_source(files: dict[str, str]) -> dict[str, str]:
     return source
 
 
+def template_files() -> dict[str, str]:
+    return {path: (TEMPLATE_ROOT / path).read_bytes().decode("utf-8") for path in FIXED_PATHS}
+
+
 def apply_code_output(output: CodeOutput, previous_files: dict[str, str], fixed_files: dict[str, str]) -> dict[str, str]:
     if output.entry != ENTRY_PATH:
         raise SchemaError(f"CodeOutput.entry must be {ENTRY_PATH}.")
@@ -65,13 +69,13 @@ def apply_code_output(output: CodeOutput, previous_files: dict[str, str], fixed_
         del files[path]
     files.update(output.files)
     files.update(fixed_files)
-    if not files.get(ENTRY_PATH, "").strip():
-        raise SchemaError("The resulting source must contain a non-empty entry file.")
-    _validate_snapshot(files)
+    validate_snapshot(files)
     return files
 
 
-def _validate_snapshot(files: dict[str, str]) -> None:
+def validate_snapshot(files: dict[str, str]) -> None:
+    if not files.get(ENTRY_PATH, "").strip():
+        raise SchemaError("The resulting source must contain a non-empty entry file.")
     if len(files) > MAX_FILES:
         raise SchemaError("A version can contain at most 200 source files.")
     names: dict[str, PurePosixPath] = {}

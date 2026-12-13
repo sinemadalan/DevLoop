@@ -1,0 +1,58 @@
+{
+  "checks": [
+    {
+      "id": "5ef8d260-671c-4684-be3f-81370b21e7fb", "requirement_id": "R1", "mandatory": true, "severity": "major",
+      "method": "browser", "preconditions": [], "steps": ["Keşif sayfasını aç ve etkinlik kartlarını say."],
+      "expected": "Keşif sayfasında iki etkinlik kartı var.",
+      "actions": [{"type": "open", "route": "#/discover"}, {"type": "count", "selector": "article", "value": 2}]
+    },
+    {
+      "id": "7f8e6c1e-6cf0-44e9-9e04-f858ce6b42cf", "requirement_id": "R2", "mandatory": true, "severity": "blocker",
+      "method": "browser", "preconditions": [], "steps": ["Gece Cazı kartından detay sayfasını aç."],
+      "expected": "Kart bağlantısı detay sayfasını açar ve mekân ile tarih görünür.",
+      "actions": [
+        {"type": "open", "route": "#/discover"}, {"type": "click", "selector": "a[href='#/events/caz']"},
+        {"type": "role", "role": "heading", "name": "Gece Cazı"}, {"type": "text", "selector": "main p", "value": "Moda Sahnesi"},
+        {"type": "text", "selector": "time", "value": "18 Aralık 2026"}
+      ]
+    },
+    {
+      "id": "b2eaa863-ee04-4bbb-8f5d-a38eb083314d", "requirement_id": "R3", "mandatory": true, "severity": "major",
+      "method": "browser", "preconditions": [], "steps": ["Favoriye ekle, sayfayı yenile, Favoriler sayfasından kartı aç ve favoriden çıkar."],
+      "expected": "Favori yenileme sonrası listede kalır ve çıkarma işlemi listeyi boşaltır.",
+      "actions": [
+        {"type": "open", "route": "#/events/caz"}, {"type": "click", "selector": "button"}, {"type": "reload"},
+        {"type": "role", "role": "button", "name": "Favoriden çıkar"}, {"type": "open", "route": "#/favorites"},
+        {"type": "count", "selector": "article", "value": 1}, {"type": "click", "selector": "article a"},
+        {"type": "click", "selector": "button"}, {"type": "open", "route": "#/favorites"},
+        {"type": "count", "selector": "article", "value": 0}
+      ]
+    },
+    {
+      "id": "afb9a2f5-d1e9-4a1f-abb9-ec94a4debcd1", "requirement_id": "R4", "mandatory": false, "severity": "minor",
+      "method": "visual_review", "preconditions": [], "steps": ["Keşif sayfasının görselini incelemeye al."],
+      "expected": "Koyu tema ve açık metin görsel olarak doğrulanır.",
+      "actions": [{"type": "open", "route": "#/discover"}]
+    },
+    {
+      "id": "2b504249-c88c-4f07-a449-1515babc5e9a", "requirement_id": "R5", "mandatory": true, "severity": "blocker",
+      "method": "browser", "viewport": "mobile", "preconditions": [], "steps": ["390 px genişlikte kartların konumunu ölç."],
+      "expected": "390 px genişlikte iki kart tek sütunda ve yatay taşma olmadan görünür.",
+      "actions": [
+        {"type": "open", "route": "#/discover"}, {"type": "count", "selector": "article", "value": 2},
+        {"type": "columns", "selector": ".event-grid", "value": 1},
+        {"type": "no_overlap", "selector": "article"}, {"type": "no_overflow"}
+      ]
+    },
+    {
+      "id": "4bc33cae-7c2e-4b67-af86-3384fa52085c", "requirement_id": "R6", "mandatory": true, "severity": "major",
+      "method": "browser", "preconditions": [], "steps": ["Klavyeyle Keşfet bağlantısına odaklan ve Müzik kategorisini seç."],
+      "expected": "Keşfet bağlantısı klavye odağı alır ve Müzik filtresinden sonra yalnızca Gece Cazı görünür.",
+      "actions": [
+        {"type": "open", "route": "#/discover"}, {"type": "press", "key": "Tab"},
+        {"type": "focus", "selector": "nav a[href='#/discover']"}, {"type": "select", "selector": "select", "value": "Müzik"},
+        {"type": "count", "selector": "article", "value": 1}, {"type": "text", "selector": "article", "value": "Gece Cazı"}
+      ]
+    }
+  ]
+}
