@@ -1,0 +1,116 @@
+import os
+from pathlib import Path
+from stat import S_IWGRP, S_IWOTH, S_IWUSR
+from uuid import uuid4
+
+import pytest
+from sqlalchemy import select
+
+from app.models import Artifact, Report, TestResult as Result, Version
+from app.ports import DbPorts
+
+
+pytestmark = pytest.mark.anyio
+
+
+@pytest.fixture
+async def ports(session_factory, settings, project, queued_run):
+    return DbPorts(session_factory, settings.data_dir, queued_run, project["id"])
+
+
+@pytest.mark.parametrize("path", ["../x.tsx", "/etc/x.tsx", "src/../x.tsx", "src\\x.tsx", "x.exe"])
+async def test_source_paths_are_validated(ports, path):
+    with pytest.raises(ValueError):
+        ports.save_version({path: "data"}, {}, "invalid", None)
+    assert not (ports.data_dir / "versions").exists()
+
+
+async def test_rejects_symlink_storage_and_source(ports, tmp_path):
+    external = tmp_path / "external"
+    external.mkdir()
+    temporary = ports.data_dir / "tmp"
+    temporary.mkdir(parents=True)
+    run_directory = temporary / ports.run_id
+    run_directory.symlink_to(external, target_is_directory=True)
+    with pytest.raises(ValueError, match="real directories"):
+        ports.save_version({"safe.txt": "content"}, {}, "invalid", None)
+    assert list(external.iterdir()) == []
+    run_directory.unlink()
+
+    version = ports.save_version({"safe.txt": "content"}, {}, "valid", None)
+    source = ports.data_dir / "versions" / version.id / "src"
+    source.chmod(0o755)
+    (external / "outside.txt").write_text("outside")
+    (source / "link.txt").symlink_to(external / "outside.txt")
+    source.chmod(0o555)
+    with pytest.raises(ValueError, match="symlinks"):
+        ports.get_version(version.id)
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        {"large.txt": "é" * (256 * 1024 + 1)},
+        {f"{i}.txt": "" for i in range(201)},
+        {f"{i}.txt": "x" * (512 * 1024) for i in range(11)},
+    ],
+)
+async def test_source_limits(ports, files):
+    with pytest.raises(ValueError, match="limit|200"):
+        ports.save_version(files, {}, "invalid", None)
+
+
+async def test_atomic_immutable_versions_and_diff(ports, session_factory):
+    original_files = {"src/App.tsx": "old\n", "remove.txt": "remove\n"}
+    next_files = {"src/App.tsx": "new\n", "new.txt": "added\n"}
+    first = ports.save_version(original_files, {"name": "v1"}, "first", None)
+    second = ports.save_version(next_files, {"name": "v2"}, "second", first.id)
+    assert (first.number, second.number) == (1, 2)
+    assert ports.get_version(first.id).files == original_files
+    assert ports.get_version(second.id).files == next_files
+
+    with session_factory() as session:
+        saved = session.get(Version, second.id)
+        assert saved.status == "created"
+        source = ports.data_dir / saved.source_dir
+        paths = [source, *source.rglob("*")]
+        assert all(not path.stat().st_mode & (S_IWUSR | S_IWGRP | S_IWOTH) for path in paths)
+        if os.geteuid() != 0:
+            with pytest.raises(PermissionError):
+                (source / "src" / "App.tsx").write_text("overwrite")
+        assert saved.diff_json["base_version_id"] == first.id
+        assert saved.diff_json["added"] == ["new.txt"]
+        assert saved.diff_json["modified"] == ["src/App.tsx"]
+        assert saved.diff_json["deleted"] == ["remove.txt"]
+        change = next(c["unified_diff"] for c in saved.diff_json["changes"] if c["path"] == "src/App.tsx")
+        assert "-old\n+new\n" in change
+
+
+async def test_report_persists_version_evidence(ports, session_factory):
+    version = ports.save_version({"index.html": "<main/>"}, {}, "report source", None)
+    artifact_id, check_id = str(uuid4()), str(uuid4())
+    plan = {
+        "pages": [], "components": [], "data": {}, "visual": {"observed": [], "decisions": []},
+        "behavior": [], "assumptions": [], "requirements": [], "file_plan": ["index.html"],
+    }
+    report = {
+        "version_id": version.id, "round": 0, "duration_ms": 10,
+        "build": {"status": "passed", "logs": "Build finished."},
+        "findings": [], "design_spec": plan,
+        "artifacts": [{"id": artifact_id, "kind": "log", "path": "artifacts/build.txt"}],
+        "checks": [{
+            "id": check_id, "requirement_id": "R1", "expected": "Pass", "observed": "Pass",
+            "status": "passed", "severity": "major", "evidence_ids": [artifact_id],
+        }],
+    }
+    for _ in range(2):
+        ports.save_report(version.id, report, [("build.txt", b"build logs", "log")])
+    ports.set_version_status(version.id, "passed")
+    with session_factory() as session:
+        evidence = session.scalars(select(Artifact)).one()
+        assert evidence.id == artifact_id
+        assert evidence.path == Path("artifacts", f"{artifact_id}.txt").as_posix()
+        assert (ports.data_dir / "versions" / version.id / evidence.path).read_bytes() == b"build logs"
+        assert session.scalars(select(Result)).one().evidence_ids_json == [artifact_id]
+        assert session.get(Report, version.id).report_json["artifacts"][0]["path"] == evidence.path
+        assert session.get(Version, version.id).status == "passed"
