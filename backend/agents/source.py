@@ -1,0 +1,97 @@
+import re
+from pathlib import Path, PurePosixPath
+from unicodedata import normalize
+
+from .errors import SchemaError
+from .schemas import CodeOutput
+
+
+TEMPLATE_ROOT = Path(__file__).resolve().parents[2] / "templates" / "react-app"
+ENTRY_PATH = "src/main.tsx"
+FIXED_PATHS = ("README.md", "index.html", "package.json", "package-lock.json", "tsconfig.json", "vite.config.ts")
+FIXED_NAMES = {path.casefold() for path in FIXED_PATHS}
+TOOLING_NAMES = {"package.json", "package-lock.json", "tsconfig.json", "vite.config.ts"}
+SOURCE_EXTENSIONS = {".ts", ".tsx", ".js", ".jsx", ".html", ".css", ".json", ".svg", ".md", ".txt"}
+ASSET_EXTENSIONS = {".css", ".json", ".svg", ".md", ".txt"}
+MAX_FILES = 200
+MAX_FILE_BYTES = 512 * 1024
+MAX_SOURCE_BYTES = 5 * 1024 * 1024
+INVALID_PATH_CHARS = re.compile(r'[\x00-\x1f<>:"\\|?*]')
+DEVICE_NAME = re.compile(r"(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])", re.IGNORECASE)
+
+
+def _source_path(path: str, *, previous: bool = False) -> PurePosixPath:
+    parts = path.split("/")
+    if INVALID_PATH_CHARS.search(path) or any(
+        not part or part.startswith(".") or part.endswith(".") or part != part.strip()
+        or part.casefold() == "node_modules" or DEVICE_NAME.fullmatch(part.partition(".")[0].rstrip())
+        for part in parts
+    ):
+        raise SchemaError("Source paths must be portable relative paths.")
+
+    source = PurePosixPath(path)
+    if path.casefold() in FIXED_NAMES or source.name.casefold() in TOOLING_NAMES:
+        raise SchemaError("The React template's fixed files cannot be changed by the model.")
+    if parts[0] == "src" and len(parts) > 1 and source.suffix.lower() in SOURCE_EXTENSIONS:
+        return source
+    if path.startswith("public/assets/") and source.suffix.lower() in ASSET_EXTENSIONS:
+        return source
+    if previous and parts[0] == "public" and len(parts) > 1 and source.suffix.lower() in ASSET_EXTENSIONS | {".png"}:
+        return source
+    raise SchemaError("Source file must use an allowed file type under src or public/assets.")
+
+
+def previous_source(files: dict[str, str]) -> dict[str, str]:
+    """Retain prior application files. Use the current template for its fixed files."""
+    source = {}
+    for path, content in files.items():
+        if path.casefold() not in FIXED_NAMES:
+            source[_source_path(path, previous=True).as_posix()] = content
+    return source
+
+
+def template_files() -> dict[str, str]:
+    return {path: (TEMPLATE_ROOT / path).read_bytes().decode("utf-8") for path in FIXED_PATHS}
+
+
+def apply_code_output(output: CodeOutput, previous_files: dict[str, str], fixed_files: dict[str, str]) -> dict[str, str]:
+    if output.entry != ENTRY_PATH:
+        raise SchemaError(f"CodeOutput.entry must be {ENTRY_PATH}.")
+    for path in output.files:
+        _source_path(path)
+    for path in output.deleted_paths:
+        _source_path(path, previous=path in previous_files)
+        if path not in previous_files or path in output.files:
+            raise SchemaError("A deleted path must exist in the previous version and cannot also be written.")
+
+    files = dict(previous_files)
+    for path in output.deleted_paths:
+        del files[path]
+    files.update(output.files)
+    files.update(fixed_files)
+    validate_snapshot(files)
+    return files
+
+
+def validate_snapshot(files: dict[str, str]) -> None:
+    if not files.get(ENTRY_PATH, "").strip():
+        raise SchemaError("The resulting source must contain a non-empty entry file.")
+    if len(files) > MAX_FILES:
+        raise SchemaError("A version can contain at most 200 source files.")
+    names: dict[str, PurePosixPath] = {}
+    total = 0
+    for path, content in files.items():
+        source = PurePosixPath(path)
+        for name in (source, *source.parents):
+            key = normalize("NFC", name.as_posix()).casefold()
+            if names.setdefault(key, name) != name:
+                raise SchemaError("Source paths collide on a case-insensitive filesystem.")
+        if any(parent.as_posix() in files for parent in source.parents):
+            raise SchemaError("A source file overlaps a directory.")
+        try:
+            size = len(content.encode("utf-8"))
+        except UnicodeEncodeError:
+            raise SchemaError("Source content must be valid UTF-8 text.") from None
+        total += size
+        if size > MAX_FILE_BYTES or total > MAX_SOURCE_BYTES:
+            raise SchemaError("Source files exceed the per-file or version size limit.")

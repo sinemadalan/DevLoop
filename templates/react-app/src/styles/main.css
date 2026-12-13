@@ -1,0 +1,15 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #18232e;
+  background: #f4f6f8;
+}
+
+body {
+  margin: 0;
+}
+
+.home-page {
+  width: min(100% - 2rem, 64rem);
+  margin-inline: auto;
+  padding-block: 3rem;
+}

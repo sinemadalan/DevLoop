@@ -1,0 +1,48 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color-scheme: dark;
+  color: #f8fafc;
+  background: #0f172a;
+}
+
+body { margin: 0; }
+
+main {
+  width: min(100% - 2rem, 64rem);
+  margin: 2rem auto;
+}
+
+nav { display: flex; gap: 1rem; }
+
+a { color: #a5b4fc; }
+
+a:focus-visible, button:focus-visible, select:focus-visible {
+  outline: 2px solid #a5b4fc;
+  outline-offset: 0.2rem;
+}
+
+select, button {
+  font: inherit;
+  padding: 0.5rem;
+}
+
+select { margin-inline-start: 0.5rem; }
+
+.event-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-block-start: 1rem;
+}
+
+article {
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: #1e293b;
+}
+
+article h2 { margin-block-start: 0; }
+
+@media (max-width: 640px) {
+  .event-grid { grid-template-columns: 1fr; }
+}
