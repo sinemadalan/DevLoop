@@ -1,7 +1,8 @@
 from collections.abc import Iterator
+from typing import Annotated
 
-from fastapi import Request
-from sqlalchemy import create_engine, event
+from fastapi import Depends, Request
+from sqlalchemy import create_engine, event, inspect
 from sqlalchemy.engine import Engine, make_url
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -40,9 +41,27 @@ def build_engine(database_url: str) -> Engine:
 
 
 def init_db(engine: Engine) -> None:
-    Base.metadata.create_all(engine)
+    with engine.begin() as connection:
+        if engine.dialect.name == "sqlite":
+            connection.exec_driver_sql("BEGIN IMMEDIATE")
+        Base.metadata.create_all(connection)
+        if engine.dialect.name == "sqlite":
+            # B01 databases predate the two persisted run outcome fields.
+            columns = {column["name"] for column in inspect(connection).get_columns("runs")}
+            for name in ("latest_version_id", "last_successful_version_id"):
+                if name not in columns:
+                    connection.exec_driver_sql(
+                        f"ALTER TABLE runs ADD COLUMN {name} VARCHAR(36) REFERENCES versions(id)"
+                    )
+
+
+def begin_immediate(session: Session) -> None:
+    session.connection().exec_driver_sql("BEGIN IMMEDIATE")
 
 
 def get_session(request: Request) -> Iterator[Session]:
     with request.app.state.session_factory() as session:
         yield session
+
+
+DatabaseSession = Annotated[Session, Depends(get_session)]

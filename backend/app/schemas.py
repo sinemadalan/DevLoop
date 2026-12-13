@@ -7,6 +7,7 @@ from pydantic import (
     AfterValidator,
     BaseModel,
     ConfigDict,
+    Field,
     JsonValue,
     NonNegativeInt,
     PositiveInt,
@@ -22,6 +23,7 @@ def as_utc(value: datetime) -> datetime:
 
 
 UtcTimestamp = Annotated[datetime, AfterValidator(as_utc)]
+RoundNumber = Annotated[int, Field(ge=0, le=3)]
 
 
 class RunStatus(StrEnum):
@@ -34,6 +36,14 @@ class RunStatus(StrEnum):
     FAILED = "failed"
     CANCELLED = "cancelled"
     INTERRUPTED = "interrupted"
+
+
+TERMINAL_RUN_STATUSES = (
+    RunStatus.COMPLETED,
+    RunStatus.FAILED,
+    RunStatus.CANCELLED,
+    RunStatus.INTERRUPTED,
+)
 
 
 class RunErrorCode(StrEnum):
@@ -120,7 +130,7 @@ class Run(BaseModel):
     id: UUID4
     project_id: UUID4
     status: RunStatus
-    round: NonNegativeInt
+    round: RoundNumber
     latest_version_id: UUID4 | None
     last_successful_version_id: UUID4 | None
     reference_url: str | None
@@ -133,11 +143,13 @@ class Run(BaseModel):
 
 
 class Event(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     run_id: UUID4
     seq: PositiveInt
     timestamp: UtcTimestamp
     status: RunStatus
-    round: NonNegativeInt
+    round: RoundNumber
     message: str
     version_id: UUID4 | None
 
@@ -235,7 +247,7 @@ class DesignSpec(BaseModel):
 
 class Report(BaseModel):
     version_id: UUID4
-    round: NonNegativeInt
+    round: RoundNumber
     duration_ms: NonNegativeInt
     build: Build
     checks: list[Check]

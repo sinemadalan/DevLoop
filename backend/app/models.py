@@ -70,6 +70,8 @@ class Run(Base):
     started_at: Mapped[datetime | None]
     finished_at: Mapped[datetime | None]
     heartbeat_at: Mapped[datetime | None]
+    latest_version_id: Mapped[str | None] = mapped_column(ForeignKey("versions.id"))
+    last_successful_version_id: Mapped[str | None] = mapped_column(ForeignKey("versions.id"))
 
 
 class Version(Base):

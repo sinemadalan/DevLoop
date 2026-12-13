@@ -28,11 +28,11 @@ gösterir.
 | 422 | Boş, eksik veya geçersiz alan | `VALIDATION_ERROR` |
 | 409 | Aynı idempotency anahtarı farklı içerikle kullanılmış | `IDEMPOTENCY_CONFLICT` |
 | 409 | Önizleme çıktısı hazır değil | `PREVIEW_NOT_READY` |
-| 409 | Temel sürüm başka bir projeye ait | `BASE_VERSION_PROJECT_MISMATCH` |
+| 409 | Temel sürüm başka bir projeye ait | `BASE_VERSION_CONFLICT` |
 | 500 | Beklenmeyen sunucu hatası; kısa genel mesaj | `INTERNAL` |
 
 `error.run_id` hata bilinen bir run ile ilişkiliyse o run'ın kimliğidir, diğer
-durumlarda `null` olur. Run ve sürüm uçları B01'de aynı zarfla HTTP 501 ve
+durumlarda `null` olur. Bu aşamada sürüm uçları aynı zarfla HTTP 501 ve
 `NOT_IMPLEMENTED` döndürür.
 
 ## Veri tipleri
@@ -111,15 +111,17 @@ curl -X POST http://localhost:8000/projects/4d361a7d-5583-41f4-84d1-49887512938e
   -F 'prompt=Koyu temalı etkinlik keşfi oluştur.'
 ```
 
-`multipart/form-data` alanları `prompt` (zorunlu, trim sonrası dolu),
+`multipart/form-data` alanları `prompt` (zorunlu, trim sonrası 1–8000 karakter),
 `image` (isteğe bağlı PNG/JPEG/WebP, en çok 5 MB) ve `base_version_id`
 (isteğe bağlı UUID4). Görselin algılanan biçimi ve çözülebilirliği doğrulanır.
 Temel sürüm varsa istek projesine ait olmalıdır. `Idempotency-Key` zorunlu,
-boş olmayan bir header'dır.
+boş olmayan bir header'dır. Doğrulama sırası proje, idempotency anahtarı,
+prompt, temel sürüm ve görseldir.
 
-Anahtar benzersizliği tüm projeler için ortaktır. `payload_hash` proje kimliği,
-trim edilmiş prompt, temel sürüm kimliği ve varsa görsel baytlarının özetinden
-hesaplanır. Aynı anahtar ve hash her zaman aynı HTTP 202 zarfını ve run
+Anahtar benzersizliği tüm projeler için ortaktır. `payload_hash`, proje kimliği,
+trim edilmiş prompt, temel sürüm kimliği ve görsel baytlarının SHA-256 özetini
+içeren kompakt UTF-8 JSON dizisinin SHA-256 özetidir. Eksik isteğe bağlı
+değerler dizide `null` olarak yer alır. Aynı anahtar ve hash aynı HTTP 202 zarfını ve run
 kimliğini verir. Anahtar aynı, hash farklıysa HTTP 409 döner.
 Güncel durum `GET /runs/{id}` ile alınır.
 
@@ -137,15 +139,25 @@ run içindeki en son `passed` sürümdür. Önceki run'lardan son passed sürüm
 için `Project.latest_viewable_version_id` kullanılır. Mock run, sürüm durumu `not_run`
 olarak tamamlanabilir.
 
+`reference_url` görsel varsa `/runs/{id}/reference` yoludur, diğer
+durumlarda `null` olur.
+
 ```json
 {"id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","status":"testing","round":0,"latest_version_id":"5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa","last_successful_version_id":null,"reference_url":null,"error":null,"model_id":"demo-model-v1","mode":"recorded","created_at":"2026-12-13T09:01:00Z","started_at":"2026-12-13T09:01:01Z","finished_at":null}
 ```
 
+### GET /runs/{id}/reference
+
+İstek `GET /runs/{id}/reference`. Yanıt HTTP 200 ve `image/png` baytlarıdır.
+Analiz kopyasının oranı korunur, uzun kenarı en çok 1568 pikseldir ve EXIF
+verisi kaldırılır. Run ya da referans görseli bulunamazsa HTTP 404 döner.
+
 ### POST /runs/{id}/cancel
 
 İstek `POST /runs/acde5c91-b692-492e-8d54-6e1ab87bb2c8/cancel`, gövde
-gerekmez. Yanıt HTTP 202 ve mevcut Run durumudur. İptal isteği işlenirken
-yanıt aktif bir durum içerebilir. Terminal run aynı Run nesnesiyle döner.
+gerekmez. Yanıt HTTP 202 ve mevcut Run durumudur. Kuyruktaki run hemen
+`cancelled` olur. Aktif run için `cancel requested` olayı mevcut durumla
+yayımlanır. Terminal run aynı Run nesnesiyle döner.
 
 ```json
 {"id":"acde5c91-b692-492e-8d54-6e1ab87bb2c8","project_id":"4d361a7d-5583-41f4-84d1-49887512938e","status":"completed","round":1,"latest_version_id":"757987df-8c79-459d-bebd-d1d430446ba9","last_successful_version_id":"757987df-8c79-459d-bebd-d1d430446ba9","reference_url":null,"error":null,"model_id":"demo-model-v1","mode":"recorded","created_at":"2026-12-13T09:01:00Z","started_at":"2026-12-13T09:01:01Z","finished_at":"2026-12-13T09:02:20Z"}
