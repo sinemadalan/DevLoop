@@ -34,8 +34,27 @@ Sunucu çalışırken başka bir terminalden:
 curl --fail http://localhost:8000/health
 ```
 
-B01 kapsamında sağlık kontrolü ve proje oluşturma/listeleme çalışır. Run ve
-sürüm uçları B02 için yer tutucu olarak kayıtlıdır ve HTTP 501 döndürür.
+## Worker
+
+API çalışırken ayrı bir terminalde:
+
+```sh
+cd backend
+. .venv/bin/activate
+python -m app.worker
+```
+
+API ve worker aynı `DATABASE_URL` ve `DATA_DIR` ayarlarını kullanır.
+Worker, başlangıçta aktif kalan run'ları `interrupted` olarak kapatır. Yerel
+çalıştırmada veritabanı başına bir worker başlatılır.
+
+`PIPELINE_MODE=fake` varsayılan olarak mock pipeline'ı çalıştırır. Gerçek
+pipeline için worker `agents.pipeline.run_pipeline` giriş noktasını yükler ve
+runner argümanına `None` ile başlar. Worker çalışma süresi `RUN_TIMEOUT_SEC`
+ile yapılandırılır.
+
+Proje ve run uçları, referans görseli ve SSE kullanılabilir. Worker sürüm ve
+raporları kaydeder. Sürüm HTTP uçları bu aşamada HTTP 501 döndürür.
 
 - [API sözleşmesi](contracts/api.md)
 - [Pipeline arayüzü](contracts/engine.md)

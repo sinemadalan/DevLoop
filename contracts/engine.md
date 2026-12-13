@@ -61,9 +61,9 @@ class Ports(Protocol):
 `RunOutcome.status` terminal durumdur. `error` varsa
 `{"code":"BUILD_FAILED","message":"Build failed."}` biçimindedir.
 `last_successful_version_id` yalnızca run içindeki bir `passed` sürümü
-gösterir. Pipeline terminal durum olayını yayımladıysa worker bunu
-tekrarlamaz. Pipeline iptal gibi erken çıkışta terminal olay bırakmadıysa
-worker `RunOutcome` durumunu olay kaydına ekler.
+gösterir. `DbPorts` terminal olayı bekletir. Worker sonucu ve terminal
+olayı tek transaction'da kaydeder. Pipeline iptal gibi erken çıkışta
+terminal olay bırakmadıysa worker `RunOutcome` durumundan bir olay üretir.
 
 `PIPELINE_MODE=fake` API'de `mode: "mock"` olarak temsil edilir.
 `FakePipeline` sabit üç React dosyası kaydeder, ilerleme adımları arasında

@@ -58,11 +58,11 @@ class FakePipeline:
         if ports.is_cancelled():
             return RunOutcome("cancelled", None, None, None)
 
-        ports.emit("planning", 1, "Sabit örnek uygulama planlanıyor.")
+        ports.emit("planning", 0, "Sabit örnek uygulama planlanıyor.")
         if _cancelled_after_pause(ports):
             return RunOutcome("cancelled", None, None, None)
 
-        ports.emit("coding", 1, "Örnek React dosyaları hazırlanıyor.")
+        ports.emit("coding", 0, "Örnek React dosyaları hazırlanıyor.")
         if _cancelled_after_pause(ports):
             return RunOutcome("cancelled", None, None, None)
 
@@ -86,13 +86,13 @@ class FakePipeline:
         if _cancelled_after_pause(ports):
             return RunOutcome("cancelled", version.id, None, None)
 
-        ports.emit("testing", 1, "Mock raporu hazırlanıyor.", version.id)
+        ports.emit("testing", 0, "Mock raporu hazırlanıyor.", version.id)
         if _cancelled_after_pause(ports):
             return RunOutcome("cancelled", version.id, None, None)
 
         report = {
             "version_id": version.id,
-            "round": 1,
+            "round": 0,
             "duration_ms": 0,
             "build": {"status": "not_run", "logs": "Build was not run in mock mode."},
             "checks": [
@@ -115,5 +115,5 @@ class FakePipeline:
         if _cancelled_after_pause(ports):
             return RunOutcome("cancelled", version.id, None, None)
 
-        ports.emit("completed", 1, "Mock çalıştırma tamamlandı.", version.id)
+        ports.emit("completed", 0, "Mock çalıştırma tamamlandı.", version.id)
         return RunOutcome("completed", version.id, None, None)
