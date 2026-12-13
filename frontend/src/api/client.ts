@@ -32,6 +32,12 @@ export class ApiError extends Error {
   }
 
   localize(locale: keyof typeof messages) {
+    const inputErrors: Record<string, [string, string]> = {
+      EMPTY_PROMPT: ['İsteğinizi yazın.', 'Enter a prompt.'],
+      UNSUPPORTED_IMAGE: ['PNG, JPEG veya WebP görsel seçin.', 'Choose a PNG, JPEG or WebP image.'],
+      IMAGE_TOO_LARGE: ['En fazla 5 MB boyutunda bir görsel seçin.', 'Choose an image up to 5 MB.'],
+    };
+    if (Object.hasOwn(inputErrors, this.code)) return inputErrors[this.code][locale === 'tr' ? 0 : 1];
     const key = this.code === 'INVALID_PROJECT_NAME' ? 'invalid' : this.code === 'NETWORK_ERROR' ? 'network' : 'request';
     return messages[locale][key];
   }
@@ -64,7 +70,23 @@ export function createApi(options: { mode: 'mock' | 'real'; baseUrl?: string }):
   }
 
   const base = (options.baseUrl ?? '').replace(/\/+$/, '');
-  async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const request = httpClient(base);
+  return {
+    health: () => request('/health'),
+    listProjects: () => request('/projects'),
+    async createProject(input) {
+      return request('/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: projectName(input) }),
+      });
+    },
+  };
+}
+
+export function httpClient(baseUrl: string) {
+  const base = baseUrl.replace(/\/+$/, '');
+  return async function request<T>(path: string, init?: RequestInit): Promise<T> {
     let response: Response;
     try {
       response = await fetch(base + path, init);
@@ -76,17 +98,5 @@ export function createApi(options: { mode: 'mock' | 'real'; baseUrl?: string }):
       throw new ApiError(body?.error?.code ?? 'HTTP_ERROR', response.status);
     }
     return response.json();
-  }
-
-  return {
-    health: () => request('/health'),
-    listProjects: () => request('/projects'),
-    async createProject(input) {
-      return request('/projects', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: projectName(input) }),
-      });
-    },
   };
 }
