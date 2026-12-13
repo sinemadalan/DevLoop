@@ -111,6 +111,7 @@ function App() {
               {p.name}
             </button>
           ))}
+          <div id="version-history"/>
         </aside>
         {!!error && (
           <p role="alert">

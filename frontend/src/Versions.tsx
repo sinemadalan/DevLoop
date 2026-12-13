@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Monitor, Smartphone, Heart, Eye, Code2, ListChecks, GitCompareArrows, MapPin } from "lucide-react";
 import { httpClient } from "./api/client";
 import type { Translate } from "./main";
@@ -190,6 +191,11 @@ export function Versions({
     };
   }, [root, tab, file, id, mock]);
   const version = items.find((v) => v.id === id);
+  const sidebar = document.getElementById("version-history");
+  const versionState = (value:string) => ({
+    passed:t("Geçti","Passed"), failed:t("Başarısız","Failed"), not_run:t("Çalıştırılmadı","Not run"),
+    review_required:t("İnceleme gerekli","Review required"), created:t("Oluşturuldu","Created"), testing:t("Test ediliyor","Testing")
+  }[value] ?? value);
   return (
     <div className="canvas">
       <div className="toolbar">
@@ -213,22 +219,10 @@ export function Versions({
             </button>
           ))}
         </nav>
-        {version && (
-          <select
-            aria-label={t("Sürüm", "Version")}
-            value={id}
-            onChange={(e) => {
-              select(e.target.value);
-              pick("");
-            }}
-          >
-            {items.map((v) => (
-              <option value={v.id} key={v.id}>
-                v{v.number} · {v.status}
-              </option>
-            ))}
-          </select>
-        )}
+        {version && <span className="version-caption">v{version.number} · {versionState(version.status)}{mock && " · "+t("Örnek veri","Demo data")}</span>}
+        {sidebar && items.length>0 && createPortal(<section className="history"><h3>{t("Sürümler","Versions")}</h3>{items.map(v=><button key={v.id} aria-pressed={v.id===id} onClick={()=>{select(v.id);pick("")}}>
+          <strong>v{v.number}</strong><span>{versionState(v.status)}{mock && " · "+t("Örnek","Demo")}<small>{new Date(v.created_at).toLocaleString(t("tr-TR","en-GB"),{day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})}</small></span>
+        </button>)}</section>,sidebar)}
         {version && !mock && (
           <a href={root + "/export"}>{t("ZIP indir", "Download ZIP")}</a>
         )}

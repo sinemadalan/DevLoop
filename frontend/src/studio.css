@@ -357,3 +357,10 @@ header button .current-lang { color: #efe7ff; background: #49405f; border-radius
 .timeline li small { display:block; margin:2px 0; color:#aea9b7; font-variant-numeric:tabular-nums; }
 .timeline .active-step::before { box-shadow:0 0 0 3px #726483; }
 .timeline .failed-step::before { background:#fdadab; }
+.history { margin-top:24px; border-top:1px solid #44404b; }
+.history button { width:100%; text-align:left; margin-bottom:4px; background:transparent; border-color:transparent; }
+.history button[aria-pressed=true] { background:#393342; border-color:#665776; }
+.history span,.version-caption { font-size:12px; }
+.history small { display:block; color:#bdb6c7; }
+.version-caption { color:#d9cbe7; }
+@media(max-width:600px){#version-history{width:100%}.history{display:flex;gap:4px;align-items:center;margin-top:0}.history button{width:auto}.history h3{margin-right:6px}}
