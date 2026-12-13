@@ -1,0 +1,15 @@
+{
+  "id": "acde5c91-b692-492e-8d54-6e1ab87bb2c8",
+  "project_id": "4d361a7d-5583-41f4-84d1-49887512938e",
+  "status": "completed",
+  "round": 2,
+  "latest_version_id": "757987df-8c79-459d-bebd-d1d430446ba9",
+  "last_successful_version_id": "757987df-8c79-459d-bebd-d1d430446ba9",
+  "reference_url": null,
+  "error": null,
+  "model_id": "demo-model-v1",
+  "mode": "recorded",
+  "created_at": "2026-12-13T09:01:00Z",
+  "started_at": "2026-12-13T09:01:01Z",
+  "finished_at": "2026-12-13T09:02:20Z"
+}

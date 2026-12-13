@@ -1,0 +1,14 @@
+{
+  "base_version_id": "5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa",
+  "added": [],
+  "modified": [
+    "src/App.tsx"
+  ],
+  "deleted": [],
+  "changes": [
+    {
+      "path": "src/App.tsx",
+      "unified_diff": "--- a/src/App.tsx\n+++ b/src/App.tsx\n@@ -33,7 +33,7 @@\n         a { color: #a5b4fc; }\n         article { padding: 1rem; background: #1e293b; border-radius: 0.75rem; }\n         .grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }\n-        @media (max-width: 640px) { .grid { grid-template-columns: repeat(2, 1fr); } }\n+        @media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }\n       `}</style>\n       <nav aria-label=\"Ana menü\"><a href=\"/discover\">Keşfet</a><a href=\"/favorites\">Favoriler</a></nav>\n       <h1>{selected?.title ?? (route === '/favorites' ? 'Favoriler' : 'Etkinlikleri keşfet')}</h1>\n"
+    }
+  ]
+}

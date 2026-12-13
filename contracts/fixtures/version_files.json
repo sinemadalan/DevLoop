@@ -1,0 +1,16 @@
+{
+  "files": [
+    {
+      "path": "index.html",
+      "size": 301
+    },
+    {
+      "path": "package.json",
+      "size": 260
+    },
+    {
+      "path": "src/App.tsx",
+      "size": 2425
+    }
+  ]
+}

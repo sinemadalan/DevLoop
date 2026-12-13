@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "IMAGE_TOO_LARGE",
+    "message": "Image must be at most 5 MB.",
+    "run_id": null
+  }
+}

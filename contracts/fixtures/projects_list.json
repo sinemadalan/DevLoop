@@ -1,0 +1,20 @@
+{
+  "items": [
+    {
+      "id": "4d361a7d-5583-41f4-84d1-49887512938e",
+      "name": "Koyu temalı etkinlik keşfi",
+      "created_at": "2026-12-13T09:00:00Z",
+      "updated_at": "2026-12-13T09:02:20Z",
+      "latest_run_status": "completed",
+      "latest_viewable_version_id": "757987df-8c79-459d-bebd-d1d430446ba9"
+    },
+    {
+      "id": "d33bcc93-8d11-473c-be8c-a8773f5dfc74",
+      "name": "Atölye takvimi",
+      "created_at": "2026-12-13T08:50:00Z",
+      "updated_at": "2026-12-13T08:50:00Z",
+      "latest_run_status": null,
+      "latest_viewable_version_id": null
+    }
+  ]
+}

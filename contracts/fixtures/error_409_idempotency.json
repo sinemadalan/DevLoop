@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "IDEMPOTENCY_CONFLICT",
+    "message": "Idempotency key already used for a different payload.",
+    "run_id": null
+  }
+}

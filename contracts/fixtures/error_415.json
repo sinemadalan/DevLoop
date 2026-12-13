@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "UNSUPPORTED_IMAGE",
+    "message": "Image must be a decodable PNG, JPEG, or WebP.",
+    "run_id": null
+  }
+}

@@ -1,0 +1,167 @@
+{
+  "version_id": "5ca2eb2d-64e2-4d86-b8a4-10e26d9163aa",
+  "round": 1,
+  "duration_ms": 17310,
+  "build": {
+    "status": "passed",
+    "logs": "vite build completed"
+  },
+  "checks": [
+    {
+      "id": "807dd531-9c75-410d-9bfb-5ffb1a1a6608",
+      "requirement_id": "R1",
+      "expected": "Keşif sayfasında iki etkinlik kartı var.",
+      "observed": "Keşif sayfasında iki etkinlik kartı var.",
+      "status": "passed",
+      "severity": "major",
+      "evidence_ids": [
+        "4baf79db-7b4b-4bad-bc71-6b80352302c3"
+      ]
+    },
+    {
+      "id": "f992ee40-9a10-4a07-90fd-f6323b8564b0",
+      "requirement_id": "R2",
+      "expected": "Kart bağlantısı detay sayfasını açtı, yer ve tarih göründü.",
+      "observed": "Kart bağlantısı detay sayfasını açtı, yer ve tarih göründü.",
+      "status": "passed",
+      "severity": "blocker",
+      "evidence_ids": [
+        "4baf79db-7b4b-4bad-bc71-6b80352302c3"
+      ]
+    },
+    {
+      "id": "ea674904-e0d4-43a1-b0a7-dbc0023a1a19",
+      "requirement_id": "R3",
+      "expected": "Favori durumu yenilemeden sonra korundu ve çıkarma çalıştı.",
+      "observed": "Favori durumu yenilemeden sonra korundu ve çıkarma çalıştı.",
+      "status": "passed",
+      "severity": "major",
+      "evidence_ids": [
+        "4baf79db-7b4b-4bad-bc71-6b80352302c3"
+      ]
+    },
+    {
+      "id": "8cc15a91-5b69-49dd-bb92-db05e53d111c",
+      "requirement_id": "R4",
+      "expected": "Üç sayfada koyu arka plan ve açık metin görüldü.",
+      "observed": "Üç sayfada koyu arka plan ve açık metin görüldü.",
+      "status": "passed",
+      "severity": "minor",
+      "evidence_ids": [
+        "4baf79db-7b4b-4bad-bc71-6b80352302c3"
+      ]
+    },
+    {
+      "id": "731d99ba-39c4-4f49-a6f9-d9eca5bf0f60",
+      "requirement_id": "R5",
+      "expected": "390 px genişlikte kartlar tek sütun.",
+      "observed": "390 px genişlikte kartlar iki sütun.",
+      "status": "failed",
+      "severity": "blocker",
+      "evidence_ids": [
+        "6eed2019-3b99-444c-8ce0-54f6ef87d46d"
+      ]
+    }
+  ],
+  "findings": [
+    "R5: 390 px genişlikte ikinci kart yan sütunda kaldı."
+  ],
+  "artifacts": [
+    {
+      "id": "6eed2019-3b99-444c-8ce0-54f6ef87d46d",
+      "kind": "screenshot",
+      "path": "artifacts/mobile.png"
+    },
+    {
+      "id": "4baf79db-7b4b-4bad-bc71-6b80352302c3",
+      "kind": "log",
+      "path": "artifacts/test-log.txt"
+    }
+  ],
+  "design_spec": {
+    "pages": [
+      {
+        "route": "/discover",
+        "purpose": "Etkinliklere göz atma",
+        "actions": [
+          "Etkinliği aç"
+        ]
+      },
+      {
+        "route": "/events/:id",
+        "purpose": "Etkinlik bilgilerini görme",
+        "actions": [
+          "Favoriye ekle",
+          "Favoriden çıkar"
+        ]
+      },
+      {
+        "route": "/favorites",
+        "purpose": "Kaydedilen etkinlikleri görme",
+        "actions": [
+          "Etkinliği aç"
+        ]
+      }
+    ],
+    "components": [
+      "Navigation",
+      "EventCard",
+      "FavoriteButton"
+    ],
+    "data": {
+      "events": [
+        "id",
+        "title",
+        "venue",
+        "date"
+      ],
+      "favorites_storage": "localStorage"
+    },
+    "visual": {
+      "observed": [],
+      "decisions": [
+        "Koyu arka plan",
+        "Açık renkli metin"
+      ]
+    },
+    "behavior": [
+      "Favoriler yenilemeden sonra korunur.",
+      "Mobilde kartlar tek sütunda dizilir."
+    ],
+    "assumptions": [
+      "Etkinlik verisi örnek veridir."
+    ],
+    "requirements": [
+      {
+        "id": "R1",
+        "description": "Keşif sayfasında etkinlik kartlarını listele.",
+        "mandatory": true
+      },
+      {
+        "id": "R2",
+        "description": "Karttan etkinlik detayına git ve yer ile tarihi göster.",
+        "mandatory": true
+      },
+      {
+        "id": "R3",
+        "description": "Favoriye ekleme ve çıkarma yap, seçim yenilemede korunsun.",
+        "mandatory": true
+      },
+      {
+        "id": "R4",
+        "description": "Tüm sayfalarda koyu tema kullan.",
+        "mandatory": true
+      },
+      {
+        "id": "R5",
+        "description": "Mobilde kartları tek sütunda göster.",
+        "mandatory": true
+      }
+    ],
+    "file_plan": [
+      "index.html",
+      "package.json",
+      "src/App.tsx"
+    ]
+  }
+}
