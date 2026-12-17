@@ -306,9 +306,11 @@ def run_pipeline(context, ports, runner):
 
 def test_engine_environment_omits_unset_values(settings):
     assert worker.engine_environment(settings) == {
-        "MODEL_ID": "test-model", "PROVIDER_TIMEOUT_SEC": "300", "RUN_TIMEOUT_SEC": "30",
+        "MODEL_ID": "test-model", "PROVIDER_TIMEOUT_SEC": "600", "RUN_TIMEOUT_SEC": "30",
         "SANDBOX_TIMEOUT_SEC": "300",
     }
+    settings.model_thinking_level = "medium"
+    assert worker.engine_environment(settings)["MODEL_THINKING_LEVEL"] == "medium"
 
 
 async def test_run_once_creates_sandbox_with_run_ttl(

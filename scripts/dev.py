@@ -45,6 +45,12 @@ def main() -> int:
             reader.start()
             readers.append(reader)
         print(f"[dev] PIPELINE_MODE={settings.pipeline_mode}", flush=True)
+        if settings.pipeline_mode == "fake" and settings.model_api_key:
+            print(
+                "[dev] WARNING: MODEL_API_KEY is set, but PIPELINE_MODE=fake (mock mode). "
+                "Use PIPELINE_MODE=real to run with the model.",
+                flush=True,
+            )
         while not stopped.wait(0.2):
             for process in processes:
                 if process.poll() is not None:

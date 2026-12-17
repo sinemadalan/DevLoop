@@ -18,8 +18,9 @@ class Settings(BaseSettings):
     model_provider: str | None = None
     model_id: str | None = None
     model_api_key: SecretStr | None = None
+    model_thinking_level: str | None = None
     run_timeout_sec: PositiveInt = 1800
-    provider_timeout_sec: PositiveInt = 300
+    provider_timeout_sec: PositiveInt = 600
     sandbox_timeout_sec: PositiveInt = 300
     pipeline_mode: Literal["fake", "fixture", "real"] = "fake"
 
@@ -37,7 +38,7 @@ class Settings(BaseSettings):
             raise ValueError("CORS_ORIGINS must contain explicit origins.")
         return origins
 
-    @field_validator("model_provider", "model_id", "model_api_key", mode="before")
+    @field_validator("model_provider", "model_id", "model_api_key", "model_thinking_level", mode="before")
     @classmethod
     def normalize_blank_model_setting(cls, value: object) -> object:
         return None if value == "" else value

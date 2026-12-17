@@ -14,19 +14,38 @@ from backend.agents.schemas import validate_design_spec, validate_test_plan
 FIXTURES = Path(__file__).resolve().parents[3] / "contracts" / "fixtures"
 
 
-def response_with(text, *, finish_reason="STOP", status=200, retry_after=None, error_status=None):
+def _sse_response(events, *, status=200, retry_after=None):
+    lines = []
+    for event in events:
+        lines.append(f"data: {json.dumps(event)}\r\n".encode("utf-8"))
+        lines.append(b"\r\n")
+    lines.append(b"")
     response = Mock(status=status)
-    body = (
-        {"error": {"status": error_status}}
-        if error_status
-        else {"candidates": [{
-            "finishReason": finish_reason,
-            "content": {"parts": [{"text": "internal thinking", "thought": True}, {"text": text}]},
-        }]}
-    )
-    response.read.return_value = json.dumps(body).encode()
+    response.fp = None
+    response.readline.side_effect = lines
+    response.read.return_value = b"".join(lines)
     response.getheader.return_value = retry_after
     return response
+
+
+def response_with(text, *, finish_reason="STOP", status=200, retry_after=None, error_status=None, error_message=None):
+    if error_status or status != 200:
+        response = Mock(status=status)
+        error = {}
+        if error_status:
+            error["status"] = error_status
+        if error_message:
+            error["message"] = error_message
+        body = {"error": error} if error else {}
+        response.read.return_value = json.dumps(body).encode()
+        response.getheader.return_value = retry_after
+        return response
+    mid = len(text) // 2
+    events = [
+        {"candidates": [{"content": {"parts": [{"text": "internal thinking", "thought": True}, {"text": text[:mid]}]}}]},
+        {"candidates": [{"finishReason": finish_reason, "content": {"parts": [{"text": text[mid:]}]}}]},
+    ]
+    return _sse_response(events, status=status, retry_after=retry_after)
 
 
 class GeminiProviderTests(unittest.TestCase):
@@ -56,10 +75,11 @@ class GeminiProviderTests(unittest.TestCase):
 
         self.connection_factory.assert_called_once_with("generativelanguage.googleapis.com", timeout=5)
         args, kwargs = self.connection.request.call_args
-        self.assertEqual(args, ("POST", "/v1beta/models/test-vision-model:generateContent"))
+        self.assertEqual(args, ("POST", "/v1beta/models/test-vision-model:streamGenerateContent?alt=sse"))
         self.assertEqual(kwargs["headers"]["x-goog-api-key"], "test-key")
         payload = json.loads(kwargs["body"])
         self.assertEqual(payload["generationConfig"]["responseMimeType"], "application/json")
+        self.assertEqual(payload["generationConfig"]["thinkingConfig"], {"thinkingLevel": "LOW"})
         self.assertIn(DEVELOPER_INSTRUCTIONS, payload["systemInstruction"]["parts"][0]["text"])
         parts = payload["contents"][0]["parts"]
         self.assertEqual(parts[0]["text"], "Koyu temalı etkinlik keşfi oluştur.")
@@ -86,7 +106,7 @@ class GeminiProviderTests(unittest.TestCase):
                 self.assertIn("prior output was invalid", retry["systemInstruction"]["parts"][0]["text"])
 
     def test_two_invalid_outputs_raise_schema_error(self):
-        self.connection.getresponse.return_value = response_with("{}")
+        self.connection.getresponse.side_effect = [response_with("{}"), response_with("{}")]
         with self.assertRaises(SchemaError):
             self.generate()
         self.assertEqual(self.connection.request.call_count, 2)
@@ -132,12 +152,11 @@ class GeminiProviderTests(unittest.TestCase):
         self.assertNotIn("test-key", str(raised.exception))
 
     def test_blocked_requests_and_responses_are_provider_errors(self):
-        blocked_prompt = Mock(status=200)
-        blocked_prompt.read.return_value = b'{"promptFeedback":{"blockReason":"SAFETY","blockReasonMessage":"details"}}'
+        blocked_prompt = _sse_response([{"promptFeedback": {"blockReason": "SAFETY", "blockReasonMessage": "details"}}])
         for response in (blocked_prompt, response_with("details", finish_reason="SAFETY")):
             with self.subTest(response=response):
                 self.connection.request.reset_mock()
-                self.connection.getresponse.return_value = response
+                self.connection.getresponse.side_effect = [response]
                 with self.assertRaises(ProviderError) as raised:
                     self.generate()
                 self.assertNotIn("details", str(raised.exception))
@@ -186,13 +205,37 @@ class GeminiProviderTests(unittest.TestCase):
         payload = json.loads(self.connection.request.call_args.kwargs["body"])
         self.assertEqual(payload["generationConfig"]["responseJsonSchema"], schema)
 
-    def test_defaults_provider_timeout_to_five_minutes(self):
+    def test_defaults_provider_timeout_to_ten_minutes(self):
         with patch.dict("os.environ", {
             "MODEL_PROVIDER": "gemini", "MODEL_ID": "configured-model", "MODEL_API_KEY": "configured-key",
         }, clear=True):
             provider = GeminiProvider.from_env()
 
-        self.assertEqual(provider.timeout_sec, 300)
+        self.assertEqual(provider.timeout_sec, 600)
+        self.assertEqual(provider.thinking_level, "LOW")
+
+    def test_falls_back_without_thinking_config_when_model_rejects_it(self):
+        self.connection.getresponse.side_effect = [
+            response_with(
+                "", status=400, error_status="INVALID_ARGUMENT",
+                error_message="Thinking level is not supported for this model.",
+            ),
+            response_with(json.dumps(self.spec)),
+        ]
+        self.assertEqual(self.generate(), self.spec)
+        self.assertEqual(self.connection.request.call_count, 2)
+        first, second = [json.loads(call.kwargs["body"]) for call in self.connection.request.call_args_list]
+        self.assertIn("thinkingConfig", first["generationConfig"])
+        self.assertNotIn("thinkingConfig", second["generationConfig"])
+        self.assertIsNone(self.provider.thinking_level)
+
+    def test_sse_midstream_deadline_exceeded_raises_provider_timeout(self):
+        self.connection.getresponse.side_effect = [
+            _sse_response([{"error": {"code": 504, "status": "DEADLINE_EXCEEDED", "message": "Deadline exceeded"}}])
+        ]
+        with self.assertRaises(ProviderTimeout):
+            self.generate()
+        self.assertEqual(self.connection.request.call_count, 1)
 
     def test_caps_oversized_retry_after_header(self):
         from backend.agents.provider import MAX_RETRY_AFTER_SEC, _retry_after_seconds

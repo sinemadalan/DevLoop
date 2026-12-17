@@ -65,10 +65,12 @@ Platform arayüzünü API'ye bağlamak için repo kökünden ayrı bir terminal 
 ```sh
 cd frontend
 npm ci
-VITE_USE_MOCK=false VITE_API_BASE_URL=http://localhost:8000 npm run dev
+npm run dev
 ```
 
-Arayüz [http://localhost:5173](http://localhost:5173) adresinde açılır.
+Arayüz [http://localhost:5173](http://localhost:5173) adresinde açılır ve varsayılan olarak
+`http://localhost:8000` API'sine bağlanır (`VITE_USE_MOCK=true` ile backend'siz örnek veri
+modunda da açılabilir).
 
 ### Gerçek mod ve kayıtlı pilotlar
 
@@ -105,7 +107,7 @@ açılır. Temiz klonda rapor ve ekran görüntülerine kabul kaydından ulaşı
 | `real` | `agents.pipeline.run_pipeline` giriş noktasına Docker runner'ını geçirir. Model ayarlarını `.env` dosyasında gir. |
 
 Kod üretimi tek model çağrısında birkaç dakika sürebildiği için
-`.env.example`'daki `PROVIDER_TIMEOUT_SEC=300` ve
+`.env.example`'daki `PROVIDER_TIMEOUT_SEC=600` ve
 `RUN_TIMEOUT_SEC=1800` değerlerini düşürme.
 
 API `8000`, preview `8001`, frontend geliştirme sunucusu `5173`

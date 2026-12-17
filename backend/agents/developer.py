@@ -15,6 +15,31 @@ if TYPE_CHECKING:
     from .provider import GeminiProvider
 
 
+CODE_OUTPUT_RESPONSE_SCHEMA: JsonObject = {
+    "type": "object",
+    "properties": {
+        "files": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string"},
+                    "content": {"type": "string"},
+                },
+                "required": ["path", "content"],
+                "additionalProperties": False,
+            },
+        },
+        "entry": {"type": "string"},
+        "summary": {"type": "string"},
+        "affected_requirements": {"type": "array", "items": {"type": "string"}},
+        "deleted_paths": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": ["files", "entry", "summary", "affected_requirements", "deleted_paths"],
+    "additionalProperties": False,
+}
+
+
 def plan_design(ctx: RunContext, provider: GeminiProvider) -> JsonObject:
     """Produce the full DesignSpec for a new app or a revision."""
     planning_input: JsonObject = {"request": ctx.prompt}
@@ -84,6 +109,7 @@ def generate_version(
     output, files = provider.generate_json(
         instructions=CODE_GENERATION_INSTRUCTIONS,
         prompt=json.dumps(prompt, ensure_ascii=False),
+        response_json_schema=CODE_OUTPUT_RESPONSE_SCHEMA,
         validate=validate,
     )
     return ports.save_version(

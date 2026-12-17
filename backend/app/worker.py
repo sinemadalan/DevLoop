@@ -155,6 +155,7 @@ def engine_environment(settings: Settings) -> dict[str, str]:
         "MODEL_PROVIDER": settings.model_provider,
         "MODEL_ID": settings.model_id,
         "MODEL_API_KEY": settings.model_api_key.get_secret_value() if settings.model_api_key else None,
+        "MODEL_THINKING_LEVEL": settings.model_thinking_level,
         "PROVIDER_TIMEOUT_SEC": str(settings.provider_timeout_sec),
         "RUN_TIMEOUT_SEC": str(settings.run_timeout_sec),
         "SANDBOX_TIMEOUT_SEC": str(settings.sandbox_timeout_sec),
@@ -163,6 +164,7 @@ def engine_environment(settings: Settings) -> dict[str, str]:
 
 
 def run_child(settings: Settings, run_id: str, runner: Sandbox | None = None) -> None:
+    logging.basicConfig(level=logging.INFO)
     engine = build_engine(settings.database_url)
     session_factory = sessionmaker(bind=engine, expire_on_commit=False)
     try:

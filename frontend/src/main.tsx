@@ -9,7 +9,7 @@ import events from "../../contracts/fixtures/events.json";
 import { Versions } from "./Versions";
 import "./studio.css";
 
-export const mock = import.meta.env.VITE_USE_MOCK !== "false";
+export const mock = import.meta.env.VITE_USE_MOCK === "true";
 export const base =
   import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
 const api = createApi({ mode: mock ? "mock" : "real", baseUrl: base });

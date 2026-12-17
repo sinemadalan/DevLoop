@@ -190,6 +190,14 @@ class FrozenTestPlan:
         return FrozenTestPlan(updated._plan, json.dumps(list(changes.values()), ensure_ascii=False))
 
 
+def _test_plan_schema(*, allow_visual_review: bool) -> JsonObject:
+    if allow_visual_review:
+        return TEST_PLAN_RESPONSE_SCHEMA
+    schema = json.loads(json.dumps(TEST_PLAN_RESPONSE_SCHEMA))
+    schema["properties"]["checks"]["items"]["properties"]["method"]["enum"] = ["browser"]
+    return schema
+
+
 def plan_tests(ctx: RunContext, design_spec: JsonObject, provider: GeminiProvider) -> FrozenTestPlan:
     """Generate test expectations from the request and design before source generation."""
     spec = validate_design_spec(design_spec)
@@ -210,7 +218,7 @@ def plan_tests(ctx: RunContext, design_spec: JsonObject, provider: GeminiProvide
         instructions=TESTER_INSTRUCTIONS,
         prompt=json.dumps(prompt, ensure_ascii=False),
         image_path=ctx.image_path,
-        response_json_schema=TEST_PLAN_RESPONSE_SCHEMA,
+        response_json_schema=_test_plan_schema(allow_visual_review=ctx.image_path is not None),
         validate=validate,
     )
 

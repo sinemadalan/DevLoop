@@ -16,6 +16,8 @@ attached, return an empty observed list. DevLoop carries over prior observations
 Record the actual design decisions in visual.decisions,
 and use assumptions for details that are neither requested nor visible in the reference.
 Write requirements as observable outcomes so the Tester can check them later.
+Keep the design focused and concise: unless the user explicitly requests a larger scope,
+aim for 2–4 pages, 4–6 requirements, and 5–8 source files in file_plan.
 
 Return a DesignSpec JSON object with these fields:
 - pages: objects with route, purpose, and actions (a list of strings)
@@ -48,6 +50,9 @@ Do not use Tailwind, any CSS framework, or any npm packages; write plain CSS. Do
 external URLs, or web-hosted fonts. Use only the provided React and React DOM runtime packages and
 browser APIs. Represent photos and illustrations from the reference with CSS gradients, inline SVG,
 or emoji placeholders. Do not add external image URLs in sample data, CSS, or JSX.
+Keep the implementation clean, cohesive, and compact: avoid bloated boilerplate, duplicate CSS rules,
+or oversized inline SVGs. Aim for ~5–8 focused source files and concise CSS (using CSS custom
+properties, typically under 350 lines) while fully implementing every requirement and test_plan selector.
 Put application files in src and UTF-8 text assets in public/assets. Use relative imports for local files and use
 import.meta.env.BASE_URL for URLs to public assets. The build and preview may run under a version
 prefix. Use hash routing for application pages, such as #/discover for the logical route /discover,
@@ -81,8 +86,9 @@ Return a TestPlan JSON object with a checks list. Each check includes id (canoni
 requirement_id, preconditions, steps, expected, method, mandatory, and severity
 (blocker, major, or minor). Use lists of strings for preconditions and steps and
 a boolean for mandatory. Reference only the supplied requirement IDs. Include a mandatory check
-for every mandatory requirement. Use method browser for executable assertions or visual_review
-for comparisons requiring a reference image and human judgment. Set viewport to mobile (390 by 844)
+for every mandatory requirement. Use method browser for executable assertions; use visual_review
+ONLY when a reference image is attached (never use visual_review when no reference image is provided).
+Set viewport to mobile (390 by 844)
 or desktop (1440 by 900). The runner supplies observations and evidence after execution.
 
 Each check has an actions array with objects using these exact type and field names:

@@ -43,6 +43,13 @@ class TesterTests(unittest.TestCase):
         frozen.snapshot()["checks"][0]["expected"] = "Changed runner copy"
         self.assertEqual(frozen.snapshot()["checks"][0]["expected"], expected)
 
+    def test_text_only_plan_restricts_schema_method_to_browser(self):
+        self.ctx.image_path = None
+        plan_tests(self.ctx, self.spec, self.provider)
+        schema = self.provider.generate_json.call_args.kwargs["response_json_schema"]
+        methods = schema["properties"]["checks"]["items"]["properties"]["method"]["enum"]
+        self.assertEqual(methods, ["browser"])
+
     def test_missing_mandatory_checks_and_unknown_requirements_are_schema_errors(self):
         removed = self.plan["checks"].pop()
         with self.assertRaisesRegex(SchemaError, "missing a mandatory check"):
